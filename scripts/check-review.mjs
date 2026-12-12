@@ -1,0 +1,122 @@
+import { execFileSync } from 'node:child_process';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+// Only a separately approved policy change in the trusted checkout may populate these IDs.
+const trust = { reviewers: [], users: [] };
+const repository = 'AtraFelis/RoleAtlas';
+const sha = value => typeof value === 'string' && /^[a-f0-9]{40}$/.test(value);
+const text = value => typeof value === 'string' && value.trim().length > 0;
+const lowRiskPath = path => /^(?:README|docs\/(?:GLOSSARY|intents\/(?:draft|accepted|rejected)\/[^/]+|specs\/[^/]+))\.md$/.test(path);
+
+function evidence(review) {
+  try {
+    // Parse only a submitted GitHub review from an authorized account.
+    return JSON.parse(review.body);
+  } catch {
+    return null;
+  }
+}
+
+function independent(record, base) {
+  return record?.base === base && record.sessionsVerified === true &&
+    text(record.authorAlias) && text(record.reviewerAlias) &&
+    record.authorAlias.trim().toLowerCase() !== record.reviewerAlias.trim().toLowerCase() &&
+    text(record.authorModel) && text(record.reviewerModel) &&
+    (record.authorModel.trim().toLowerCase() !== record.reviewerModel.trim().toLowerCase() ||
+      text(record.sameModelReason)) &&
+    text(record.findings) && record.blockers === 0 && record.verdict === 'approve';
+}
+
+export function evaluate({ pr, files, reviews, workflow, required }, policy = trust) {
+  const head = pr.head.sha;
+  const base = pr.base.sha;
+  const author = pr.user.id;
+  const errors = [];
+  if (!sha(head) || !sha(base) || !Number.isSafeInteger(author) || pr.state !== 'open' || pr.draft !== false) {
+    errors.push('병합 가능한 공개 PR과 기준 및 대상 SHA 확인 필요');
+  }
+  if (!Array.isArray(files) || !files.length || files.length !== pr.changed_files || reviews.length >= 100) {
+    errors.push('변경 파일 또는 리뷰 전체 목록 확인 필요');
+  }
+  if (required !== true || workflow?.head_sha !== head || workflow.event !== 'pull_request' ||
+      workflow.status !== 'completed' || workflow.conclusion !== 'success' ||
+      !workflow.pull_requests?.some(item => item.number === pr.number)) {
+    errors.push('최신 PR 워크플로와 원격 필수 검사 통과 필요');
+  }
+
+  // A newer verdict or dismissal supersedes the previous one from that account.
+  const latest = new Map();
+  for (const review of reviews) {
+    if (review.state === 'COMMENTED') {
+      const note = evidence(review);
+      if (policy.reviewers.includes(review.user.id) && (note?.blockers > 0 || note?.verdict === 'hold')) {
+        errors.push('차단 의견 해결 필요');
+      }
+      continue;
+    }
+    latest.set(review.user.id, review);
+  }
+  const approved = [];
+  for (const [id, review] of latest) {
+    if (review.state === 'CHANGES_REQUESTED') errors.push('차단 리뷰 해결 필요');
+    if (id === author || review.user.type !== 'User' || review.state !== 'APPROVED' ||
+        review.commit_id !== head || !text(review.submitted_at)) continue;
+    const record = evidence(review);
+    if (policy.reviewers.includes(id) && !independent(record, base)) {
+      errors.push('리뷰 판정과 차단 의견 확인 필요');
+    }
+    approved.push({ id, record });
+  }
+  const reviewers = approved.filter(({ id, record }) =>
+    policy.reviewers.includes(id) && independent(record, base));
+  if (!reviewers.length) errors.push('신뢰하는 독립 리뷰어의 최신 커밋 원본 세션 확인 필요');
+  const low = reviewers.length > 0 && reviewers.every(({ record }) => record.risk === 'wording-only') &&
+    files.every(file => file.status === 'modified' && lowRiskPath(file.filename));
+  if (!low && !approved.some(({ id, record }) => policy.users.includes(id) &&
+      !policy.reviewers.includes(id) && record?.base === base && record.verdict === 'approve-merge')) {
+    errors.push('고위험 또는 미분류 변경에 사용자 병합 승인 필요');
+  }
+  return errors;
+}
+
+function gh(...args) {
+  return execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
+}
+
+export function checkPullRequest(number, run = gh) {
+  if (!/^[1-9]\d*$/.test(number)) throw new Error('PR 번호 필요');
+  const api = path => JSON.parse(run('api', '--hostname', 'github.com', 'repos/' + repository + '/' + path));
+  const path = 'pulls/' + number;
+  const pr = api(path);
+  if (pr.number !== Number(number) || !sha(pr.head.sha)) throw new Error('대상 PR 확인 필요');
+  const files = api(path + '/files?per_page=100');
+  const reviews = api(path + '/reviews?per_page=100');
+  const runs = api('actions/runs?event=pull_request&head_sha=' + pr.head.sha + '&per_page=100');
+  const workflow = runs.workflow_runs.filter(r => r.path === '.github/workflows/harness.yml' &&
+    r.pull_requests.some(p => p.number === pr.number))
+    .sort((a, b) => b.id - a.id)[0];
+  // gh exits nonzero for failing or pending required checks. Require the named job too.
+  const checks = run('pr', 'checks', number, '--repo', 'github.com/' + repository, '--required');
+  const rows = checks.trim().split(/\r?\n/).map(line => line.split('\t'));
+  const required = rows.some(([name]) => name === 'RoleAtlas verification') &&
+    rows.every(([, status]) => status === 'pass');
+  const errors = evaluate({ pr, files, reviews, workflow, required });
+  const current = api(path);
+  if (current.head.sha !== pr.head.sha || current.base.sha !== pr.base.sha ||
+      current.state !== pr.state || current.draft !== pr.draft) errors.push('PR 변경 후 다시 검사 필요');
+  return errors;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    const errors = checkPullRequest(process.argv[2]);
+    if (errors.length) {
+      console.error(errors.join('\n'));
+      process.exitCode = 1;
+    } else console.log('리뷰와 검사 근거 확인 완료. 병합 직전 SHA를 다시 대조하세요.');
+  } catch {
+    console.error('병합 보류. PR 번호, gh 읽기 권한과 필수 검사 설정 및 결과를 확인하세요.');
+    process.exitCode = 1;
+  }
+}
