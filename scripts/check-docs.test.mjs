@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { checkDocs } from './check-docs.mjs';
@@ -9,6 +10,8 @@ const file = 'docs/specs/role.md';
 const agents = 'AGENTS.md';
 const skill = '.agents/skills/roleatlas-intent/SKILL.md';
 
+const decision = '\n## 결정 기록\n- 날짜: 2024-02-29\n- 범위: 직무 선택\n- 이유: 비교 기준 확보';
+
 // Build a separate in-memory project so a test can never change a real decision.
 function fixture() {
   const docs = new Map([
@@ -16,8 +19,8 @@ function fixture() {
     ['intent.md', '# 기획 초안\n## 검토할 사항'],
     ['ARCHITECTURE.md', '# 구조'],
     [index, '[기획](../../intent.md)'],
-    [intentIndex, '[INT-005](accepted/005-dashboard.md)'],
-    [idea, '# INT-005 · 대시보드'],
+    [intentIndex, '## 채택\n[INT-005](accepted/005-dashboard.md)'],
+    [idea, '# INT-005 · 대시보드' + decision],
   ]);
   for (const name of ['design-docs/README', 'decisions/README', 'exec-plans/README',
     'exec-plans/active/README', 'exec-plans/completed/README', 'QUALITY', 'SECURITY',
@@ -42,11 +45,11 @@ test('기획 항목 수와 관계없이 확정 명세가 없어도 통과한다'
   const docs = fixture();
   docs.delete(idea);
   for (const count of [0, 1, 20]) {
-    const links = ['# 개별 기획'];
+    const links = ['# 개별 기획', '## 논의 중'];
     for (let i = 1; i <= count; i++) {
       const id = String(i).padStart(3, '0');
       docs.set('docs/intents/draft/' + id + '-topic.md', '# INT-' + id + ' · 주제');
-      links.push('[아이디어](draft/' + id + '-topic.md)');
+      links.push('[INT-' + id + ' · 아이디어](draft/' + id + '-topic.md)');
     }
     docs.set(intentIndex, links.join('\n'));
     assert.deepEqual(check(docs).errors, []);
@@ -59,9 +62,9 @@ test('루트, 초안, 기각 문서와 상태 폴더의 안내만으로는 명�
   const docs = fixture();
   docs.delete(idea);
   docs.set(index, '[직무](role.md)');
-  docs.set(intentIndex, '[초안](draft/005-dashboard.md) [기각](rejected/006-other.md)');
+  docs.set(intentIndex, '## 논의 중\n[INT-005](draft/005-dashboard.md)\n## 기각\n[INT-006](rejected/006-other.md)');
   docs.set('docs/intents/draft/005-dashboard.md', '# INT-005 · 대시보드');
-  docs.set('docs/intents/rejected/006-other.md', '# INT-006 · 기타');
+  docs.set('docs/intents/rejected/006-other.md', '# INT-006 · 기타' + decision);
   docs.set('docs/intents/accepted/README.md', '# 채택');
   for (const path of ['../intent.md', 'intents/draft/005-dashboard.md', 'intents/rejected/006-other.md', 'intents/accepted/README.md']) {
     docs.set(file, spec.replace('intents/accepted/005-dashboard.md', path));
@@ -84,7 +87,7 @@ test('상태 이동 후 목차가 옛 경로를 참조하면 두 위치를 모�
   docs.set('docs/intents/rejected/005-dashboard.md', docs.get(idea));
   docs.delete(idea);
   assert.equal(check(docs).errors.length, 2);
-  docs.set(intentIndex, '[기각](rejected/005-dashboard.md)');
+  docs.set(intentIndex, '## 기각\n[INT-005](rejected/005-dashboard.md)');
   assert.deepEqual(check(docs).errors, []);
 });
 
@@ -141,4 +144,90 @@ test('필수 문서 누락, 비어 있는 문서, 잘못된 스킬과 연결 누
   for (const path of ['ARCHITECTURE.md', 'docs/SECURITY.md', skill, agents]) {
     assert.ok(errors.some(e => e.startsWith(path + ':')));
   }
+});
+
+test('기획 목차의 모든 직접 링크는 상태와 INT 번호가 맞아야 한다', () => {
+  const docs = fixture();
+  const link = docs.get(intentIndex);
+  for (const wrong of [link.replace('채택', '논의 중'), link.replace('채택', '기각'),
+    link.replace('005]', '0050]'), link.replace('INT-005', '제목')]) {
+    docs.set(intentIndex, link + '\n' + wrong);
+    assert.match(check(docs).errors.join(), /README.md:4 .*필요/);
+  }
+  docs.set(intentIndex, link.replace('[INT', '### 분류\n[INT'));
+  assert.deepEqual(check(docs).errors, []);
+});
+
+test('채택과 기각 결정마다 달력 날짜, 범위, 이유를 확인한다', () => {
+  for (const state of ['accepted', 'rejected']) {
+    const docs = fixture();
+    docs.delete(idea);
+    const path = idea.replace('accepted', state);
+    docs.set(intentIndex, docs.get(intentIndex).replace('accepted', state).replace('채택', state === 'accepted' ? '채택' : '기각'));
+    for (const invalid of ['', decision.replace('2024', '2023'), decision.replace('02', '13'),
+      decision.replace('직무 선택', '<!-- 범위 -->'), decision.replace('비교 기준 확보', '미정'),
+      decision.split('- 이유')[0], decision + decision.replace('날짜', '시점')]) {
+      docs.set(path, '# INT-005' + invalid);
+      assert.match(check(docs).errors.join(), /결정/);
+    }
+    docs.set(path, '# INT-005' + decision + decision.replace('2024', '2028'));
+    assert.deepEqual(check(docs).errors, []);
+  }
+});
+
+test('목적과 핵심 요구사항에 빈 절, 주석, 예시나 양식 안내만 있으면 실패한다', () => {
+  const docs = fixture();
+  docs.set(index, '[직무](role.md)');
+  const form = readFileSync(new URL('../docs/templates/spec.md', import.meta.url), 'utf8');
+  for (const [title, content] of [['목적', '직무 탐색'], ['핵심 요구사항', '직무 선택']]) {
+    const guidance = form.split('## ' + title)[1].split('##')[0].trim();
+    for (const invalid of ['', '### 부제목', '<!--\n주석\n-->', '- [ ]', '~~~\n예시\n~~~', guidance]) {
+      docs.set(file, spec.replace('\n' + content, '\n' + invalid) + '\n## 기타\n다른 절');
+      assert.match(check(docs).errors.join(), new RegExp('본문.*' + title));
+    }
+  }
+  docs.set(file, spec.replace('[INT', '![INT'));
+  assert.match(check(docs).errors.join(), /채택한 개별 기획/);
+});
+
+const design = 'docs/design-docs/topic.md';
+const plan = 'docs/exec-plans/active/topic.md';
+
+test('제품 설계와 실행 계획은 각각 개별 명세와 설계에 직접 연결한다', () => {
+  const docs = fixture();
+  docs.set(index, '[직무](role.md)');
+  docs.set(file, spec);
+  docs.set(design, '[목차](../specs/README.md)\n<!-- [명세](../specs/role.md) -->');
+  docs.set(plan, '[목차](../../design-docs/README.md)\n[명세](../../specs/role.md)');
+  assert.equal(check(docs).errors.filter(e => e.includes('직접 링크')).length, 2);
+  docs.set(design, '[명세](../specs/role.md)');
+  docs.set(plan, '[설계](../../design-docs/topic.md)');
+  assert.deepEqual(check(docs).errors, []);
+});
+
+test('제품 외 작업도 사용자 요청의 본문이 필요하다', () => {
+  const docs = fixture();
+  for (const request of ['# 제품 외', '제품 외 사용자 요청: <!-- 설명 -->', '제품 외 사용자 요청: 미정']) {
+    docs.set(design, request);
+    docs.set(plan, request);
+    assert.equal(check(docs).errors.filter(e => e.includes('사용자 요청')).length, 2);
+  }
+  for (const path of [design, plan]) docs.set(path, '제품 외 사용자 요청: 문서 연결 확인');
+  assert.deepEqual(check(docs).errors, []);
+});
+
+test('완료한 계획의 검증 기록에 항목과 결과를 모두 요구하고 기존 기록을 보존한다', () => {
+  const docs = fixture();
+  const path = plan.replace('active', 'completed');
+  const request = '제품 외 사용자 요청: 문서 연결 확인';
+  const table = '\n## 검증 기록\n| 확인 항목 | 결과 |\n| --- | --- |\n';
+  for (const invalid of ['', table, table + '| | 통과 |', table + '| 회귀 검사 | <!-- 통과 --> |',
+    table + '| 회귀 검사 | 미실행 |', table + '| 회귀 검사 | 통과 |\n| 링크 | |']) {
+    docs.set(path, request + invalid);
+    assert.match(check(docs).errors.join(), /확인 항목과 결과/);
+  }
+  docs.set(path, request + table + '| 문서 검사 | 48개 통과 |');
+  const legacy = 'docs/exec-plans/completed/project-harness.md';
+  docs.set(legacy, readFileSync(new URL('../' + legacy, import.meta.url), 'utf8'));
+  assert.deepEqual(checkDocs(docs, () => true).errors, []);
 });

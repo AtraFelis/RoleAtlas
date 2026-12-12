@@ -34,31 +34,51 @@ function* markdownFiles(root, dir = '') {
 function parse(text) {
   const headings = new Set();
   const links = [];
-  let fence;
+  const sections = [];
+  let section = { lines: [] };
+  const intro = section.lines;
+  let fence, comment = false;
   for (const [i, raw] of text.split(/\r?\n/).entries()) {
     if (fence) {
       if (fence.test(raw)) fence = undefined;
       continue;
     }
-    const marker = raw.match(/^ {0,3}(\x60{3,}|~{3,})/)?.[1];
+    let visible = '';
+    let rest = raw;
+    while (rest) {
+      const boundary = rest.indexOf(comment ? '-->' : '<!--');
+      if (!comment) visible += boundary < 0 ? rest : rest.slice(0, boundary);
+      if (boundary < 0) break;
+      rest = rest.slice(boundary + (comment ? 3 : 4));
+      comment = !comment;
+    }
+    const marker = visible.match(/^ {0,3}(\x60{3,}|~{3,})/)?.[1];
     if (marker) {
       fence = new RegExp('^ {0,3}' + marker[0] + '{' + marker.length + ',}\\s*$');
       continue;
     }
-    const heading = raw.match(/^ {0,3}#{1,6}\s+(.+?)\s*#*\s*$/)?.[1];
+    const line = visible.replace(/(\x60+).*?\1/g, '');
+    const heading = visible.match(/^ {0,3}#{1,6}\s+(.+?)\s*#*\s*$/)?.[1];
     if (heading) {
       const base = heading.toLowerCase().replace(/[^\p{L}\p{N}\p{M}_ -]/gu, '').replaceAll(' ', '-');
       let slug = base;
       for (let n = 1; headings.has(slug); n++) slug = base + '-' + n;
       headings.add(slug);
+      if (/^ {0,3}#{1,2}\s/.test(line)) {
+        section = { title: heading, lines: [], level: line.trimStart().startsWith('##') ? 2 : 1 };
+        sections.push(section);
+      }
+    } else {
+      section.lines.push(line.trim());
     }
-    const line = raw.replace(/(\x60+).*?\1/g, '');
     for (const match of line.matchAll(/\[[^\]]*\]\(\s*(?:<([^>]+)>|((?:[^\s()]|\([^()]*\))+))(?:\s+"[^"]*")?\s*\)/g)) {
       const href = match[1] ?? match[2];
-      if (!/^(?:[a-z][\w+.-]*:|\/\/)/i.test(href)) links.push({ href, line: i + 1 });
+      if (/^(?:[a-z][\w+.-]*:|\/\/)/i.test(href)) continue;
+      const label = match[0].slice(1, match[0].indexOf(']'));
+      links.push({ href, line: i + 1, label, section, image: line[match.index - 1] === '!' });
     }
   }
-  return { text, headings, links, targets: new Set() };
+  return { text, headings, sections, intro, links, targets: new Set() };
 }
 
 function readProject(root) {
@@ -67,6 +87,41 @@ function readProject(root) {
     files.set(path, readFileSync(join(root, path), 'utf8'));
   }
   return files;
+}
+
+const states = { draft: '논의 중', accepted: '채택', rejected: '기각' };
+const specGuidance = [
+  '어떤 사용자가 무슨 문제를 해결하는지 한 문장으로 적는다.',
+  '어떤 조건에서 무엇을 하면 어떤 결과를 확인할 수 있는지 적는다.',
+  '빈 결과나 예외도 사용자와 합의한 범위만 포함한다.',
+];
+
+function hasContent(value = '') {
+  const text = value.replace(/<[^>]*>/g, '').replace(/^[\s>*_#|+-]+|[\s*_|.]+$/g, '');
+  return /[\p{L}\p{N}]/u.test(text) && !/^(?:TODO|TBD|미정|작성 예정|해당 없음|작성 필요)$/i.test(text);
+}
+
+function bodies(doc, title) {
+  return doc.sections.filter(s => s.level === 2 && s.title === title).map(s => s.lines);
+}
+
+function checkDecision(file, doc, errors) {
+  const records = bodies(doc, '결정 기록');
+  if (!records.length) errors.push(file + ': 결정 기록 필요 (날짜, 범위, 이유)');
+  for (const lines of records) {
+    const fields = lines.map(line => line.match(/^(?:[-*]\s+)?(날짜|범위|이유)\s*[:：]\s*(.*)$/)).filter(Boolean);
+    if (fields[0]?.[1] !== '날짜') errors.push(file + ': 결정 날짜 필요 (YYYY-MM-DD)');
+    for (let i = 0; i < fields.length; i += 3) {
+      const date = fields[i][2];
+      const time = Date.parse(date);
+      if (fields[i][1] !== '날짜' || !/^\d{4}-\d\d-\d\d$/.test(date) || !Number.isFinite(time) ||
+          new Date(time).toISOString().slice(0, 10) !== date) errors.push(file + ': 잘못된 결정 날짜 → ' + date);
+      for (const [offset, key] of [[1, '범위'], [2, '이유']]) {
+        const field = fields[i + offset];
+        if (field?.[1] !== key || !hasContent(field[2])) errors.push(file + ': 결정마다 ' + key + ' 필요');
+      }
+    }
+  }
 }
 
 function checkIntents(docs, errors) {
@@ -80,6 +135,17 @@ function checkIntents(docs, errors) {
       continue;
     }
     const [, state, id] = match;
+    for (const link of docs.get(intentIndex)?.links ?? []) {
+      if (link.target !== file) continue;
+      const at = intentIndex + ':' + link.line + ' ';
+      if (link.section.level !== 2 || link.section.title !== states[state]) {
+        errors.push(at + states[state] + ' 구역에 등록 필요 → ' + file);
+      }
+      if (link.label.match(/^INT-(\d+)(?=\s|·|$)/)?.[1] !== id) {
+        errors.push(at + '목차에 INT-' + id + ' 필요 → ' + file);
+      }
+    }
+    if (state !== 'draft') checkDecision(file, doc, errors);
     if (!docs.get(intentIndex)?.targets.has(file)) errors.push(intentIndex + ': 개별 기획 누락 → ' + file);
     if (doc.text.match(/^# INT-(\d+)\b/)?.[1] !== id) errors.push(file + ': 제목에 INT-' + id + ' 필요');
     if (ids.has(id)) errors.push(file + ': 기획 번호 중복 → ' + ids.get(id));
@@ -87,6 +153,34 @@ function checkIntents(docs, errors) {
     if (state === 'accepted') accepted.add(file);
   }
   return { count: ids.size, accepted };
+}
+
+function checkPlans(docs, specs, errors) {
+  const documents = prefix => new Set([...docs.keys()].filter(path =>
+    path.startsWith(prefix) && posix.basename(path) !== 'README.md'));
+  const designs = documents('docs/design-docs/');
+  const plans = documents('docs/exec-plans/');
+  for (const file of [...designs, ...plans]) {
+    const doc = docs.get(file);
+    const design = designs.has(file);
+    const sources = design ? specs : designs;
+    const lines = [...doc.intro, ...doc.sections.flatMap(s => s.lines)];
+    const request = lines.some(line => hasContent(line.match(/^제품 외 사용자 요청[:：]\s*(.*)$/)?.[1]));
+    // The first infrastructure record predates the explicit request field.
+    const original = file === 'docs/exec-plans/completed/project-harness.md' &&
+      lines.some(line => line.includes('사용자가 확장형 하네스, 조건부 자율 진행, 작업 규모별 문서 기준을 확정하고 구축을 요청했다.'));
+    if (!request && !original && ![...doc.targets].some(path => sources.has(path))) {
+      errors.push(file + ': ' + (design ? '명세' : '설계') + ' 직접 링크 또는 제품 외 사용자 요청 필요');
+    }
+    if (!file.startsWith('docs/exec-plans/completed/')) continue;
+    const verified = bodies(doc, '검증 기록').some(lines => {
+      const rows = lines.filter(line => line.startsWith('|')).map(line => line.split('|').slice(1, -1).map(v => v.trim()));
+      return rows[0]?.[0] === '확인 항목' && rows[0][1] === '결과' && rows.length > 2 &&
+        rows.slice(2).every(([item, result]) => hasContent(item) && hasContent(result) &&
+          !/^(?:확인 항목|검증 항목)$/.test(item) && !/^(?:결과|미실행|검증 결과)$/.test(result));
+    });
+    if (!verified) errors.push(file + ': 검증 기록 표에 확인 항목과 결과 필요');
+  }
 }
 
 export function checkDocs(files = readProject(project), assetExists = path => existsSync(join(project, path))) {
@@ -102,7 +196,8 @@ export function checkDocs(files = readProject(project), assetExists = path => ex
   }
 
   for (const [file, doc] of docs) {
-    for (const { href, line } of doc.links) {
+    for (const link of doc.links) {
+      const { href, line } = link;
       const at = file + ':' + line + ' ';
       let path, fragment;
       try {
@@ -126,7 +221,10 @@ export function checkDocs(files = readProject(project), assetExists = path => ex
       if (dest && fragment && !dest.headings.has(fragment)) {
         errors.push(at + '제목 앵커 없음 → ' + href);
       }
-      doc.targets.add(target);
+      if (!link.image) {
+        link.target = target;
+        doc.targets.add(target);
+      }
     }
   }
 
@@ -138,10 +236,17 @@ export function checkDocs(files = readProject(project), assetExists = path => ex
     if (![...doc.targets].some(path => intents.accepted.has(path))) {
       errors.push(file + ': 채택한 개별 기획(docs/intents/accepted/) 링크 필요');
     }
-    for (const title of ['목적', '핵심-요구사항']) {
-      if (!doc.headings.has(title)) errors.push(file + ': 제목 필요 → ' + title.replaceAll('-', ' '));
+    for (const title of ['목적', '핵심 요구사항']) {
+      const sections = bodies(doc, title);
+      if (!sections.length) errors.push(file + ': 제목 필요 → ' + title);
+      for (const lines of sections) {
+        const text = lines.join(' ').replace(/\s+/g, ' ');
+        const body = specGuidance.reduce((body, prompt) => body.replaceAll(prompt, ''), text);
+        if (!hasContent(body)) errors.push(file + ': 양식 안내를 실제 본문으로 교체 → ' + title);
+      }
     }
   }
+  checkPlans(docs, new Set(specs), errors);
 
   for (const file of skills) {
     const doc = docs.get(file);
