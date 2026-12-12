@@ -22,9 +22,10 @@ const required = [
 function* markdownFiles(root, dir = '') {
   for (const entry of readdirSync(join(root, dir), { withFileTypes: true })) {
     const name = posix.join(dir, entry.name);
+    if (dir === '.github' && entry.name !== 'pull_request_template.md') continue;
     if (entry.isFile() && /\.md$/i.test(name)) yield name;
     if (!entry.isDirectory()) continue;
-    if (!dir && !['docs', '.agents'].includes(name)) continue;
+    if (!dir && !['docs', '.agents', '.github'].includes(name)) continue;
     if (dir === '.agents' && entry.name !== 'skills') continue;
     yield* markdownFiles(root, name);
   }

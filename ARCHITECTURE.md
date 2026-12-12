@@ -24,4 +24,6 @@
 
 - [AGENTS.md](AGENTS.md)가 작업 범위와 승인 기준을 정하고 [.agents/skills](.agents/skills/)에서 필요한 절차를 연결한다.
 - [문서 검사기](scripts/check-docs.mjs)는 로컬 파일을 읽어 문서 간 연결을 확인한다. 제품 범위와 기술 결정은 사람이 판단한다.
+- [하네스 설계](docs/design-docs/harness.md)와 [검증 가이드](docs/QUALITY.md)는 작업 시점별 검증과 병합 기준을 정한다. [로컬 훅](.githooks/)은 인덱스와 전송할 커밋을 분리하고 [CI](.github/workflows/harness.yml)는 새 체크아웃에서 재검증한다.
+- [리뷰 판정 도구](scripts/check-review.mjs)는 원격 검사와 검토 기록을 읽는다. 신뢰 계정 지정과 서버의 병합 보호 설정은 별도 승인이 필요하다.
 - [디자인](docs/DESIGN.md), [보안](docs/SECURITY.md), [용어](docs/GLOSSARY.md)는 해당 문제가 생길 때 함께 읽는다.

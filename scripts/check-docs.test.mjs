@@ -1,4 +1,8 @@
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { checkDocs } from './check-docs.mjs';
@@ -238,4 +242,27 @@ test('인라인 코드 속 주석 기호 뒤의 실제 링크와 오류 위치�
   const docs = fixture();
   docs.set('README.md', '\x60<!--\x60\n[없음](missing.md)');
   assert.match(check(docs).errors.join(), /README.md:2 끊어진 링크/);
+});
+
+test('디스크 검사에서 PR 양식을 읽고 다른 숨김 폴더는 순회하지 않는다', t => {
+  const root = mkdtempSync(join(tmpdir(), 'roleatlas-docs-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const script = join(root, 'scripts/check-docs.mjs');
+  mkdirSync(join(root, 'scripts'));
+  copyFileSync(fileURLToPath(new URL('./check-docs.mjs', import.meta.url)), script);
+  for (const [file, text] of fixture()) {
+    mkdirSync(join(root, file, '..'), { recursive: true });
+    writeFileSync(join(root, file), text);
+  }
+  mkdirSync(join(root, '.github'));
+  mkdirSync(join(root, '.other'));
+  writeFileSync(join(root, '.other/ignored.md'), '[없음](missing.md)');
+  writeFileSync(join(root, '.github/ignored.md'), '[없음](missing.md)');
+  const path = '.github/pull_request_template.md';
+  writeFileSync(join(root, 'README.md'), '[양식](' + path + ')');
+  writeFileSync(join(root, path), '[지침](../AGENTS.md)');
+  const checkProject = () => execFileSync(process.execPath, [script], { stdio: 'pipe' });
+  checkProject();
+  writeFileSync(join(root, path), '[없음](missing.md)');
+  assert.throws(checkProject, /pull_request_template.md:1 끊어진 링크/);
 });
