@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RoleAtlas · 직무 탐색</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --accent: #2557cb;
+      --accent-tint: #e9eefb;
+      --page: #f6f6f8;
+      --surface: #fff;
+      --ink: #0f172a;
+      --muted: #526176;
+      --track: #eef2f7;
+      --radius: .75rem;
+      --shadow: 0 1px 3px rgb(15 23 42 / 8%);
+      font-family: "Public Sans", system-ui, "Malgun Gothic", sans-serif;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    body { display: flex; margin: 0; min-height: 100vh; color: var(--ink); background: var(--page); }
+    h1, h2, p { margin: 0; }
+    button { font: inherit; }
+    button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+    .rail {
+      position: sticky;
+      top: 0;
+      flex: 0 0 16rem;
+      height: 100vh;
+      padding: 1rem;
+      background: var(--surface);
+    }
+    .brand { display: flex; align-items: center; gap: .625rem; padding: .5rem .75rem 1.5rem; }
+    .brand-word { font-size: 1.25rem; font-weight: 800; letter-spacing: -.025em; }
+    .brand-icon {
+      display: grid;
+      place-items: center;
+      width: 2rem;
+      height: 2rem;
+      border-radius: .5rem;
+      background: var(--accent);
+      color: #fff;
+    }
+    .compass { display: grid; place-items: center; width: 1rem; height: 1rem; border: 1.5px solid; border-radius: 50%; }
+    .compass::after { content: ""; width: .35rem; height: .35rem; border: 1.5px solid; transform: rotate(20deg) skew(-12deg, -12deg); }
+    .nav-label { padding: 0 .75rem .5rem; color: var(--muted); font-size: .75rem; font-weight: 600; }
+    .roles { display: flex; flex-direction: column; gap: .25rem; }
+    .role-button {
+      display: flex;
+      align-items: center;
+      gap: .75rem;
+      border: 0;
+      border-radius: .5rem;
+      padding: .625rem .75rem;
+      background: transparent;
+      color: var(--muted);
+      font-size: .875rem;
+      font-weight: 500;
+      line-height: 1.25rem;
+      text-align: left;
+      cursor: pointer;
+    }
+    .role-button:hover { background: var(--track); color: var(--ink); }
+    .role-button[aria-pressed="true"] { color: var(--accent); background: var(--accent-tint); font-weight: 700; }
+    .role-icon { display: inline-block; flex: 0 0 1.25rem; text-align: center; font-size: 1rem; }
+
+    main { flex: 1; min-width: 0; padding: 2.5rem 3rem; }
+    .content { max-width: 64rem; margin: 0 auto; }
+    .summary { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; margin-bottom: 2rem; }
+    .audience { margin-bottom: .375rem; color: var(--accent); font-size: .875rem; font-weight: 600; line-height: 1.25rem; }
+    h1 { font-size: 1.875rem; line-height: 2.25rem; font-weight: 800; letter-spacing: -.025em; }
+    .aliases { display: flex; flex-wrap: wrap; gap: .25rem .5rem; margin-top: .625rem; color: var(--muted); font-size: .875rem; line-height: 1.25rem; }
+    .aliases-label { font-weight: 600; }
+    .aliases-divider { color: #9aa6b8; }
+    .sample {
+      display: flex;
+      align-items: center;
+      flex-shrink: 0;
+      gap: .625rem;
+      padding: .75rem 1rem;
+      border-radius: var(--radius);
+      background: var(--surface);
+      box-shadow: var(--shadow);
+    }
+    .total { font-size: 1.875rem; line-height: 2.25rem; font-weight: 800; letter-spacing: -.025em; font-variant-numeric: tabular-nums; }
+    .badge { border-radius: 999px; padding: .125rem .625rem; color: var(--accent); background: var(--accent-tint); font-size: .75rem; font-weight: 600; white-space: nowrap; }
+
+    .rankings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; }
+    .panel { min-width: 0; padding: 1.5rem; border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
+    .panel-header { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; margin-bottom: 1.5rem; }
+    h2 { font-size: 1.125rem; font-weight: 700; line-height: 1.75rem; }
+    .key, .row-count, .method { color: var(--muted); font-size: .75rem; line-height: 1rem; }
+    .items { display: grid; gap: 1rem; list-style: none; margin: 0; padding: 0; }
+    .row-label { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; margin-bottom: .375rem; font-size: .875rem; line-height: 1.25rem; }
+    .item-name { min-width: 0; overflow-wrap: anywhere; font-weight: 600; color: #1e293b; }
+    .row-values { display: flex; align-items: baseline; flex-shrink: 0; gap: .5rem; font-variant-numeric: tabular-nums; }
+    .row-percent { font-weight: 700; }
+    .row-count { width: 2.75rem; text-align: right; white-space: nowrap; }
+    .track { height: .5rem; border-radius: 999px; background: var(--track); overflow: hidden; }
+    .bar { height: 100%; border-radius: inherit; background: var(--accent); }
+    .method { margin-top: 1.5rem; padding-top: .5rem; }
+
+    @media (max-width: 1023px) {
+      main { padding: 2rem; }
+      .rankings { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 767px) {
+      body { display: block; }
+      .rail { z-index: 1; height: auto; padding: .75rem 1rem .5rem; box-shadow: var(--shadow); }
+      .brand { padding: 0 0 .65rem; }
+      .brand-icon { width: 1.75rem; height: 1.75rem; }
+      .brand-word { font-size: 1.125rem; }
+      .nav-label { position: absolute; top: 1.15rem; right: 1rem; padding: 0; }
+      .roles { flex-direction: row; flex-wrap: wrap; gap: .375rem; }
+      .role-button { gap: .375rem; padding: .25rem .625rem; border-radius: 999px; background: var(--page); font-size: .75rem; }
+      .role-icon { flex-basis: .875rem; font-size: .875rem; }
+      main { padding: 1.5rem 1rem 2rem; }
+      .summary { flex-direction: column; align-items: flex-start; margin-bottom: 1.5rem; }
+      h1, .total { font-size: 1.5rem; line-height: 2rem; }
+      .panel { padding: 1.25rem; }
+    }
+  </style>
+</head>
+<body>
+  <aside class="rail">
+    <div class="brand">
+      <span class="brand-icon" aria-hidden="true"><span class="compass"></span></span>
+      <span class="brand-word">RoleAtlas</span>
+    </div>
+    <p class="nav-label" id="role-label">직무 탐색</p>
+    <nav class="roles" aria-labelledby="role-label"></nav>
+  </aside>
+
+  <main>
+    <div class="content">
+      <div class="summary" aria-live="polite">
+        <div>
+          <p class="audience">신입·인턴 공고</p>
+          <h1 id="role-name">백엔드 개발자</h1>
+          <p class="aliases">
+            <span class="aliases-label">함께 집계한 직무명</span>
+            <span class="aliases-divider" aria-hidden="true">|</span>
+            <span id="aliases"></span>
+          </p>
+        </div>
+        <div class="sample">
+          <span class="total" id="posting-count"></span>
+          <span class="badge">예시 데이터</span>
+        </div>
+      </div>
+
+      <div class="rankings">
+        <section class="panel" aria-labelledby="tech-title">
+          <div class="panel-header">
+            <h2 id="tech-title">기술 스택</h2>
+            <span class="key">요구 비율 · 공고 수</span>
+          </div>
+          <ol class="items" id="tech-list"></ol>
+        </section>
+        <section class="panel" aria-labelledby="competency-title">
+          <div class="panel-header">
+            <h2 id="competency-title">직무 역량</h2>
+            <span class="key">요구 비율 · 공고 수</span>
+          </div>
+          <ol class="items" id="competency-list"></ol>
+        </section>
+      </div>
+      <footer class="method">요구 비율 = 항목을 명시한 공고 수 ÷ 이 직무의 전체 신입·인턴 공고 수</footer>
+    </div>
+  </main>
+
+  <template id="row-template">
+    <li>
+      <div class="row-label">
+        <span class="item-name"></span>
+        <span class="row-values">
+          <strong class="row-percent"></strong>
+          <span class="row-count"></span>
+        </span>
+      </div>
+      <div class="track" aria-hidden="true"><div class="bar"></div></div>
+    </li>
+  </template>
+
+  <script>
+    const roles = [
+      {
+        "id":"backend","name":"백엔드 개발자","aliases":["서버 개발자","Backend Engineer","API 개발자"],"total":368,"icon":"▤",
+        "tech": [["Java",314],["Spring Boot",295],["MySQL",276],["JPA",250],["Git",236],["AWS",206],["Redis",188],["Docker",169]],
+        "competencies": [["RESTful API 설계",302],["RDB 모델링·쿼리 최적화",272],["협업·코드 리뷰",254],["장애 분석·트러블슈팅",213],["테스트 코드 작성",191],["대용량 트래픽 처리 이해",162],["CI/CD 배포 파이프라인",144],["보안·인증/인가 구현",129]]
+      },
+      {
+        "id":"frontend","name":"프론트엔드 개발자","aliases":["웹 프론트엔드","Frontend Engineer","UI 개발자"],"total":312,"icon":"▣",
+        "tech": [["TypeScript",275],["React",268],["JavaScript",256],["Next.js",200],["HTML / CSS",190],["Git",184],["Tailwind CSS",147],["React Query",128]],
+        "competencies": [["반응형 UI·웹 표준 구현",253],["상태 관리·컴포넌트 설계",237],["디자이너·백엔드 협업",225],["브라우저 렌더링·성능 최적화",178],["REST API 연동·에러 처리",168],["웹 접근성·SEO 이해",134],["프론트엔드 테스트 작성",112],["디자인 시스템 구축 경험",97]]
+      },
+      {
+        "id":"data","name":"데이터 분석가","aliases":["Data Analyst","BI 분석가","프로덕트 애널리스트"],"total":245,"icon":"▥",
+        "tech": [["SQL",225],["Python",198],["Tableau",152],["GA4",132],["BigQuery",120],["Excel",113],["Looker Studio",93],["Amplitude",83]],
+        "competencies": [["핵심 지표(KPI) 정의·대시보드",206],["가설 수립·A/B 테스트 분석",179],["비즈니스 인사이트 도출·보고",172],["데이터 정합성 검증·전처리",154],["퍼널·코호트 사용자 행동 분석",137],["기초 통계·확률적 추론",118],["유관 부서 커뮤니케이션",110],["로그 이벤트 택소노미 설계",81]]
+      },
+      {
+        "id":"aiml","name":"AI/ML 엔지니어","aliases":["머신러닝 엔지니어","AI 개발자","LLM 엔지니어"],"total":198,"icon":"✦",
+        "tech": [["Python",188],["PyTorch",164],["Docker",129],["FastAPI",115],["Hugging Face",107],["AWS",101],["LangChain",87],["SQL",79]],
+        "competencies": [["모델 학습·파인튜닝 실험",160],["데이터셋 구축·전처리 파이프라인",149],["논문 리딩·최신 기법 구현",135],["모델 경량화·추론 최적화",117],["API 서빙·프로덕션 배포",109],["평가 지표 설계·성능 검증",101],["RAG·프롬프트 엔지니어링",85],["협업·실험 재현성 관리",75]]
+      }
+    ];
+    const storageKey = "roleatlas_stitch_last_role";
+    const roleList = document.querySelector(".roles");
+    const roleName = document.getElementById("role-name");
+    const aliases = document.getElementById("aliases");
+    const postingCount = document.getElementById("posting-count");
+    const techList = document.getElementById("tech-list");
+    const competencyList = document.getElementById("competency-list");
+    const rowTemplate = document.getElementById("row-template");
+
+    const buttons = roles.map((role) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "role-button";
+
+      const icon = document.createElement("span");
+      icon.className = "role-icon";
+      icon.setAttribute("aria-hidden", "true");
+      icon.textContent = role.icon;
+
+      button.append(icon, role.name);
+      button.addEventListener("click", () => setRole(role));
+      roleList.append(button);
+      return button;
+    });
+
+    function renderRows(container, items, total) {
+      container.replaceChildren(...items.map(([name, count]) => {
+        const row = rowTemplate.content.cloneNode(true);
+        const percent = Math.round(count / total * 100);
+        row.querySelector(".item-name").textContent = name;
+        row.querySelector(".row-percent").textContent = percent + "%";
+        row.querySelector(".row-count").textContent = count + "건";
+        row.querySelector(".bar").style.width = percent + "%";
+        return row;
+      }));
+    }
+
+    function setRole(role) {
+      roleName.textContent = role.name;
+      aliases.textContent = role.aliases.join(", ");
+      postingCount.textContent = role.total + "건";
+      renderRows(techList, role.tech, role.total);
+      renderRows(competencyList, role.competencies, role.total);
+      buttons.forEach((button, index) => button.setAttribute("aria-pressed", String(roles[index] === role)));
+      try {
+        localStorage.setItem(storageKey, role.id);
+      } catch {}
+    }
+
+    let lastRoleId;
+    try {
+      lastRoleId = localStorage.getItem(storageKey);
+    } catch {}
+    setRole(roles.find((role) => role.id === lastRoleId) ?? roles[Math.floor(Math.random() * roles.length)]);
+  </script>
+</body>
+</html>

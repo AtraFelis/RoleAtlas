@@ -1,0 +1,1054 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RoleAtlas — 직무별 기술 스택·역량 대시보드</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@300;400&family=Roboto:wght@300;400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      /* Grounds */
+      --bg-ivory: #f7f6ee;
+      --bg-workspace: #ebece8;
+      --bg-card: #ffffff;
+      --bg-role-card: #f8f8f6;
+      --bg-chip: #f7f7f5;
+      --bg-row: #f0f0ed;
+      --bg-row-hover: #e9e9e4;
+      --bg-track: #eeeeee;
+
+      /* Ink */
+      --ink-main: #10130e;
+      --ink-strong: #111111;
+      --ink-active: #171915;
+      --ink-muted: #858582;
+      --ink-subtle: #888888;
+
+      /* Accent */
+      --accent: #00845a;
+      --accent-bar: #008b5b;
+
+      /* Borders & Shadows */
+      --border-header: #cccccc;
+      --border-card: #dddddd;
+      --border-subtle: #eeeeee;
+      --shadow-card: 0 10px 20px rgba(117, 118, 111, 0.07);
+
+      /* Type */
+      --font-serif: "Noto Serif KR", Georgia, serif;
+      --font-sans: "Roboto", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+
+      /* Radii */
+      --radius-card: 12px;
+      --radius-role: 10px;
+      --radius-row: 8px;
+      --radius-chip: 4px;
+      --radius-pill: 9999px;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-workspace);
+      color: var(--ink-main);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 1.4;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button {
+      font-family: inherit;
+      cursor: pointer;
+    }
+
+    /* Top Navigation Bar */
+    .topbar {
+      height: 64px;
+      background-color: var(--bg-ivory);
+      border-bottom: 1px solid var(--border-header);
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      text-decoration: none;
+      color: var(--ink-main);
+    }
+
+    .brand-wordmark {
+      font-family: var(--font-serif);
+      font-size: 23px;
+      line-height: 28px;
+      font-weight: 300;
+      letter-spacing: -0.7px;
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .sample-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: var(--radius-chip);
+      background-color: var(--bg-role-card);
+      border: 1px solid var(--border-card);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      white-space: nowrap;
+    }
+
+    .sample-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background-color: var(--accent);
+      flex-shrink: 0;
+    }
+
+    .role-trigger {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 34px;
+      padding: 0 14px;
+      border-radius: var(--radius-pill);
+      background-color: transparent;
+      border: 1px solid var(--accent);
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 600;
+      transition: background-color 180ms ease, color 180ms ease, transform 120ms ease;
+      white-space: nowrap;
+    }
+
+    .role-trigger:hover {
+      background-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .role-trigger:active {
+      transform: scale(0.98);
+    }
+
+    .role-trigger svg {
+      width: 14px;
+      height: 14px;
+    }
+
+    /* Main Workspace */
+    .workspace {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 32px 24px 56px;
+    }
+
+    /* Role Overview Header */
+    .role-header {
+      background-color: var(--bg-role-card);
+      border: 1px solid var(--border-card);
+      border-radius: var(--radius-role);
+      padding: 24px 26px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 24px;
+      margin-bottom: 24px;
+    }
+
+    .role-identity {
+      min-width: 0;
+    }
+
+    .role-title {
+      margin: 0 0 12px;
+      font-family: var(--font-serif);
+      font-size: 36px;
+      line-height: 44px;
+      font-weight: 300;
+      letter-spacing: -1px;
+      color: var(--ink-main);
+    }
+
+    .alias-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .alias-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      margin-right: 4px;
+    }
+
+    .alias-chip {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 9px;
+      border-radius: var(--radius-chip);
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-card);
+      font-size: 12px;
+      font-weight: 400;
+      color: var(--ink-main);
+    }
+
+    .role-meta {
+      display: flex;
+      align-items: flex-end;
+      gap: 20px;
+      flex-shrink: 0;
+    }
+
+    .sample-stat {
+      text-align: right;
+    }
+
+    .sample-stat-value {
+      font-size: 26px;
+      line-height: 30px;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+      color: var(--ink-main);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sample-stat-label {
+      margin-top: 2px;
+      font-size: 12px;
+      font-weight: 400;
+      color: var(--ink-muted);
+    }
+
+    .switch-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 34px;
+      padding: 0 14px;
+      border-radius: var(--radius-pill);
+      background-color: transparent;
+      border: 1px solid var(--ink-strong);
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 600;
+      transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease, transform 120ms ease;
+      white-space: nowrap;
+    }
+
+    .switch-btn:hover {
+      background-color: var(--ink-strong);
+      color: #ffffff;
+    }
+
+    .switch-btn:active {
+      transform: scale(0.98);
+    }
+
+    /* Two-Column Dashboard Grid */
+    .dashboard-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 24px;
+      align-items: start;
+    }
+
+    .card {
+      background-color: var(--bg-card);
+      border-radius: var(--radius-card);
+      box-shadow: var(--shadow-card);
+      padding: 25px 26px;
+    }
+
+    .card-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .card-title {
+      margin: 0;
+      font-size: 22px;
+      line-height: 28px;
+      font-weight: 400;
+      letter-spacing: -0.5px;
+      color: var(--ink-main);
+    }
+
+    .card-count {
+      font-size: 12px;
+      font-weight: 400;
+      color: var(--ink-subtle);
+      white-space: nowrap;
+    }
+
+    /* Table Header */
+    .demand-header {
+      display: grid;
+      grid-template-columns: 36% 42% 22%;
+      align-items: center;
+      padding: 0 15px 10px;
+      font-size: 12px;
+      font-weight: 400;
+      color: var(--ink-subtle);
+    }
+
+    .demand-header span:last-child {
+      text-align: right;
+    }
+
+    /* Demand Rows */
+    .demand-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .demand-row {
+      display: grid;
+      grid-template-columns: 36% 42% 22%;
+      align-items: center;
+      padding: 13px 15px;
+      border-radius: var(--radius-row);
+      background-color: var(--bg-row);
+      transition: background-color 150ms ease;
+    }
+
+    .demand-row:hover {
+      background-color: var(--bg-row-hover);
+    }
+
+    .demand-name {
+      font-size: 13px;
+      line-height: 18px;
+      font-weight: 600;
+      color: var(--ink-main);
+      padding-right: 10px;
+      word-break: keep-all;
+    }
+
+    .demand-bar-track {
+      height: 8px;
+      width: 100%;
+      background-color: var(--bg-track);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+
+    .demand-bar-fill {
+      height: 100%;
+      width: var(--pct, 0%);
+      background-color: var(--accent-bar);
+      border-radius: 4px;
+      transform-origin: left center;
+      transform: scaleX(1);
+    }
+
+    .is-animating .demand-bar-fill {
+      transform: scaleX(0);
+      animation: barGrow 720ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      animation-delay: var(--delay, 0ms);
+    }
+
+    @keyframes barGrow {
+      from { transform: scaleX(0); }
+      to { transform: scaleX(1); }
+    }
+
+    .demand-values {
+      display: flex;
+      align-items: baseline;
+      justify-content: flex-end;
+      gap: 6px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .demand-pct {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ink-main);
+    }
+
+    .demand-count {
+      font-size: 12px;
+      font-weight: 400;
+      color: var(--ink-muted);
+    }
+
+    /* Footnote */
+    .dashboard-note {
+      margin-top: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+
+    /* Role Switcher Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background-color: rgba(16, 19, 14, 0.32);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 180ms ease;
+      z-index: 100;
+    }
+
+    .modal-backdrop.is-open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .modal-panel {
+      width: 100%;
+      max-width: 520px;
+      background-color: var(--bg-card);
+      border-radius: var(--radius-card);
+      box-shadow: 0 20px 40px rgba(16, 19, 14, 0.14);
+      padding: 24px;
+      transform: translateY(8px);
+      transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .modal-backdrop.is-open .modal-panel {
+      transform: translateY(0);
+    }
+
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+
+    .modal-title {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.4px;
+      color: var(--ink-main);
+    }
+
+    .modal-close {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      border: 1px solid var(--border-card);
+      background-color: var(--bg-role-card);
+      color: var(--ink-main);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background-color 150ms ease;
+    }
+
+    .modal-close:hover {
+      background-color: var(--bg-row);
+    }
+
+    .role-option-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .role-option {
+      width: 100%;
+      text-align: left;
+      padding: 14px 16px;
+      border-radius: var(--radius-role);
+      background-color: var(--bg-role-card);
+      border: 1px solid var(--border-card);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      transition: border-color 150ms ease, background-color 150ms ease, transform 150ms ease;
+    }
+
+    .role-option:hover {
+      border-color: var(--accent);
+      background-color: #ffffff;
+    }
+
+    .role-option.is-selected {
+      border-color: var(--accent);
+      background-color: #ffffff;
+      box-shadow: inset 3px 0 0 var(--accent);
+    }
+
+    .role-option-name {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--ink-main);
+      margin-bottom: 4px;
+    }
+
+    .role-option-aliases {
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+
+    .role-option-count {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--accent);
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Responsive */
+    @media (max-width: 920px) {
+      .dashboard-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .role-header {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+
+      .role-meta {
+        width: 100%;
+        justify-content: space-between;
+        align-items: center;
+      }
+
+      .sample-stat {
+        text-align: left;
+      }
+    }
+
+    @media (max-width: 600px) {
+      .topbar {
+        height: 60px;
+        padding: 0 16px;
+        gap: 8px;
+      }
+
+      .brand-wordmark {
+        font-size: 20px;
+      }
+
+      .topbar-right {
+        min-width: 0;
+        gap: 8px;
+      }
+
+      .role-trigger {
+        min-width: 0;
+        padding-inline: 8px;
+      }
+
+      #topbarRoleName {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .role-trigger svg {
+        flex-shrink: 0;
+      }
+
+      .workspace {
+        padding: 20px 16px 40px;
+      }
+
+      .role-header {
+        padding: 18px;
+      }
+
+      .role-title {
+        font-size: 28px;
+        line-height: 36px;
+      }
+
+      .card {
+        padding: 18px;
+      }
+
+      .demand-header,
+      .demand-row {
+        grid-template-columns: 38% 38% 24%;
+        padding-left: 12px;
+        padding-right: 12px;
+      }
+
+      .dashboard-note {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .is-animating .demand-bar-fill {
+        animation: none;
+        transform: scaleX(1);
+      }
+
+      .role-trigger,
+      .switch-btn,
+      .modal-backdrop,
+      .modal-panel {
+        transition: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a href="#top" class="brand" aria-label="RoleAtlas 홈">
+      <!-- RoleAtlas geometric clover emblem -->
+      <svg width="25" height="25" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M12 3.2C14.1 3.2 15.5 4.6 15.5 6.5C15.5 7.9 14.7 9 13.7 9.7C14.4 8.7 15.5 7.9 16.9 7.9C18.8 7.9 20.2 9.3 20.2 11.4C20.2 13.5 18.8 14.9 16.9 14.9C15.5 14.9 14.4 14.1 13.7 13.1C14.7 13.8 15.5 14.9 15.5 16.3C15.5 18.2 14.1 19.6 12 19.6C9.9 19.6 8.5 18.2 8.5 16.3C8.5 14.9 9.3 13.8 10.3 13.1C9.6 14.1 8.5 14.9 7.1 14.9C5.2 14.9 3.8 13.5 3.8 11.4C3.8 9.3 5.2 7.9 7.1 7.9C8.5 7.9 9.6 8.7 10.3 9.7C9.3 9 8.5 7.9 8.5 6.5C8.5 4.6 9.9 3.2 12 3.2Z" fill="#10130e"/>
+      </svg>
+      <span class="brand-wordmark">RoleAtlas</span>
+    </a>
+
+    <div class="topbar-right">
+      <span class="sample-badge" title="화면에 표시된 수치와 공고는 가상의 예시입니다">
+        <span class="sample-dot" aria-hidden="true"></span>
+        예시 데이터
+      </span>
+      <button type="button" class="role-trigger" id="openRoleModalTop" aria-haspopup="dialog" aria-controls="roleModal">
+        <span id="topbarRoleName">백엔드 개발자</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="6 9 12 15 18 9"></polyline>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="workspace" id="top">
+    <!-- Selected Role Header -->
+    <section class="role-header" aria-label="선택된 직무 요약">
+      <div class="role-identity">
+        <h1 class="role-title" id="roleTitle">백엔드 개발자</h1>
+        <div class="alias-row" id="aliasRow">
+          <span class="alias-label">통합 직무명</span>
+          <span class="alias-chip">서버 개발자</span>
+          <span class="alias-chip">Backend Engineer</span>
+          <span class="alias-chip">API 개발자</span>
+        </div>
+      </div>
+
+      <div class="role-meta">
+        <div class="sample-stat">
+          <div class="sample-stat-value" id="totalPostings">368건</div>
+          <div class="sample-stat-label">신입·인턴 공고 집계</div>
+        </div>
+        <button type="button" class="switch-btn" id="openRoleModalMain" aria-haspopup="dialog" aria-controls="roleModal">
+          직무 변경
+        </button>
+      </div>
+    </section>
+
+    <!-- Tech Stack & Job Competencies Side-by-Side -->
+    <section class="dashboard-grid" id="dashboardGrid" aria-label="기술 스택 및 직무 역량 요구 빈도">
+      <!-- Tech Stack Card -->
+      <article class="card">
+        <div class="card-head">
+          <h2 class="card-title">기술 스택</h2>
+          <span class="card-count" id="techCount">빈도순 · 8개</span>
+        </div>
+
+        <div class="demand-header" aria-hidden="true">
+          <span>기술</span>
+          <span>요구 비율</span>
+          <span>비율 · 공고 수</span>
+        </div>
+
+        <ul class="demand-list" id="techList">
+          <li class="demand-row">
+            <span class="demand-name">Java</span>
+            <div class="demand-bar-track"><div class="demand-bar-fill" style="--pct: 85%; --delay: 0ms;"></div></div>
+            <div class="demand-values"><span class="demand-pct">85%</span><span class="demand-count">314건</span></div>
+          </li>
+          <li class="demand-row">
+            <span class="demand-name">Spring Boot</span>
+            <div class="demand-bar-track"><div class="demand-bar-fill" style="--pct: 80%; --delay: 50ms;"></div></div>
+            <div class="demand-values"><span class="demand-pct">80%</span><span class="demand-count">295건</span></div>
+          </li>
+          <li class="demand-row">
+            <span class="demand-name">MySQL</span>
+            <div class="demand-bar-track"><div class="demand-bar-fill" style="--pct: 75%; --delay: 100ms;"></div></div>
+            <div class="demand-values"><span class="demand-pct">75%</span><span class="demand-count">276건</span></div>
+          </li>
+          <li class="demand-row">
+            <span class="demand-name">JPA</span>
+            <div class="demand-bar-track"><div class="demand-bar-fill" style="--pct: 68%; --delay: 150ms;"></div></div>
+            <div class="demand-values"><span class="demand-pct">68%</span><span class="demand-count">250건</span></div>
+          </li>
+          <li class="demand-row">
+            <span class="demand-name">Git</span>
+            <div class="demand-bar-track"><div class="demand-bar-fill" style="--pct: 64%; --delay: 200ms;"></div></div>
+            <div class="demand-values"><span class="demand-pct">64%</span><span class="demand-count">236건</span></div>
+          </li>
+          <li class="demand-row">
+            <span class="demand-name">AWS</span>
+            <div class="demand-bar-track"><div class="demand-bar-fill" style="--pct: 56%; --delay: 250ms;"></div></div>
+            <div class="demand-values"><span class="demand-pct">56%</span><span class="demand-count">206건</span></div>
+          </li>
+          <li class="demand-row">
+            <span class="demand-name">Redis</span>
+            <div class="demand-bar-track"><div class="demand-bar-fill" style="--pct: 51%; --delay: 300ms;"></div></div>
+            <div class="demand-values"><span class="demand-pct">51%</span><span class="demand-count">188건</span></div>
+          </li>
+          <li class="demand-row">
+            <span class="demand-name">Docker</span>
+            <div class="demand-bar-track"><div class="demand-bar-fill" style="--pct: 46%; --delay: 350ms;"></div></div>
+            <div class="demand-values"><span class="demand-pct">46%</span><span class="demand-count">169건</span></div>
+          </li>
+        </ul>
+      </article>
+
+      <!-- Job Competencies Card -->
+      <article class="card">
+        <div class="card-head">
+          <h2 class="card-title">직무 역량</h2>
+          <span class="card-count" id="compCount">빈도순 · 8개</span>
+        </div>
+
+        <div class="demand-header" aria-hidden="true">
+          <span>요구 역량</span>
+          <span>요구 비율</span>
+          <span>비율 · 공고 수</span>
+        </div>
+
+        <ul class="demand-list" id="compList">
+          <li class="demand-row">
+            <span class="demand-name">RESTful API 설계</span>
+            <div class="demand-bar-track"><div class="demand-bar-fill" style="--pct: 82%; --delay: 0ms;"></div></div>
+            <div class="demand-values"><span class="demand-pct">82%</span><span class="demand-count">302건</span></div>
+          </li>
+          <li class="demand-row">
+            <span class="demand-name">RDB 모델링·쿼리 최적화</span>
+            <div class="demand-bar-track"><div class="demand-bar-fill" style="--pct: 74%; --delay: 50ms;"></div></div>
+            <div class="demand-values"><span class="demand-pct">74%</span><span class="demand-count">272건</span></div>
+          </li>
+          <li class="demand-row">
+            <span class="demand-name">협업·코드 리뷰</span>
+            <div class="demand-bar-track"><div class="demand-bar-fill" style="--pct: 69%; --delay: 100ms;"></div></div>
+            <div class="demand-values"><span class="demand-pct">69%</span><span class="demand-count">254건</span></div>
+          </li>
+          <li class="demand-row">
+            <span class="demand-name">장애 분석·트러블슈팅</span>
+            <div class="demand-bar-track"><div class="demand-bar-fill" style="--pct: 58%; --delay: 150ms;"></div></div>
+            <div class="demand-values"><span class="demand-pct">58%</span><span class="demand-count">213건</span></div>
+          </li>
+          <li class="demand-row">
+            <span class="demand-name">테스트 코드 작성</span>
+            <div class="demand-bar-track"><div class="demand-bar-fill" style="--pct: 52%; --delay: 200ms;"></div></div>
+            <div class="demand-values"><span class="demand-pct">52%</span><span class="demand-count">191건</span></div>
+          </li>
+          <li class="demand-row">
+            <span class="demand-name">대용량 트래픽 처리 이해</span>
+            <div class="demand-bar-track"><div class="demand-bar-fill" style="--pct: 44%; --delay: 250ms;"></div></div>
+            <div class="demand-values"><span class="demand-pct">44%</span><span class="demand-count">162건</span></div>
+          </li>
+          <li class="demand-row">
+            <span class="demand-name">CI/CD 배포 파이프라인</span>
+            <div class="demand-bar-track"><div class="demand-bar-fill" style="--pct: 39%; --delay: 300ms;"></div></div>
+            <div class="demand-values"><span class="demand-pct">39%</span><span class="demand-count">144건</span></div>
+          </li>
+          <li class="demand-row">
+            <span class="demand-name">보안·인증/인가 구현</span>
+            <div class="demand-bar-track"><div class="demand-bar-fill" style="--pct: 35%; --delay: 350ms;"></div></div>
+            <div class="demand-values"><span class="demand-pct">35%</span><span class="demand-count">129건</span></div>
+          </li>
+        </ul>
+      </article>
+    </section>
+
+    <div class="dashboard-note">
+      <span>표시된 수치와 공고 수는 가상의 예시 데이터입니다.</span>
+      <span id="visitFlowNote">마지막으로 본 직무가 자동 저장됩니다.</span>
+    </div>
+  </main>
+
+  <!-- Role Switcher Modal -->
+  <div class="modal-backdrop" id="roleModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle" aria-hidden="true">
+    <div class="modal-panel">
+      <div class="modal-head">
+        <h2 class="modal-title" id="modalTitle">직무 선택</h2>
+        <button type="button" class="modal-close" id="closeRoleModal" aria-label="닫기">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="role-option-list" id="roleOptionList"></div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = "roleatlas_last_role_v1";
+
+      const ROLES = [
+        {
+          id: "backend",
+          name: "백엔드 개발자",
+          aliases: ["서버 개발자", "Backend Engineer", "API 개발자"],
+          totalPostings: 368,
+          tech: [
+            { name: "Java", pct: 85, count: 314 },
+            { name: "Spring Boot", pct: 80, count: 295 },
+            { name: "MySQL", pct: 75, count: 276 },
+            { name: "JPA", pct: 68, count: 250 },
+            { name: "Git", pct: 64, count: 236 },
+            { name: "AWS", pct: 56, count: 206 },
+            { name: "Redis", pct: 51, count: 188 },
+            { name: "Docker", pct: 46, count: 169 }
+          ],
+          competencies: [
+            { name: "RESTful API 설계", pct: 82, count: 302 },
+            { name: "RDB 모델링·쿼리 최적화", pct: 74, count: 272 },
+            { name: "협업·코드 리뷰", pct: 69, count: 254 },
+            { name: "장애 분석·트러블슈팅", pct: 58, count: 213 },
+            { name: "테스트 코드 작성", pct: 52, count: 191 },
+            { name: "대용량 트래픽 처리 이해", pct: 44, count: 162 },
+            { name: "CI/CD 배포 파이프라인", pct: 39, count: 144 },
+            { name: "보안·인증/인가 구현", pct: 35, count: 129 }
+          ]
+        },
+        {
+          id: "frontend",
+          name: "프론트엔드 개발자",
+          aliases: ["웹 프론트엔드", "Frontend Engineer", "UI 개발자"],
+          totalPostings: 312,
+          tech: [
+            { name: "TypeScript", pct: 88, count: 275 },
+            { name: "React", pct: 86, count: 268 },
+            { name: "JavaScript", pct: 82, count: 256 },
+            { name: "Next.js", pct: 64, count: 200 },
+            { name: "HTML / CSS", pct: 61, count: 190 },
+            { name: "Git", pct: 59, count: 184 },
+            { name: "Tailwind CSS", pct: 47, count: 147 },
+            { name: "React Query", pct: 41, count: 128 }
+          ],
+          competencies: [
+            { name: "반응형 UI·웹 표준 구현", pct: 81, count: 253 },
+            { name: "상태 관리·컴포넌트 설계", pct: 76, count: 237 },
+            { name: "디자이너·백엔드 협업", pct: 72, count: 225 },
+            { name: "브라우저 렌더링·성능 최적화", pct: 57, count: 178 },
+            { name: "REST API 연동·에러 처리", pct: 54, count: 168 },
+            { name: "웹 접근성·SEO 이해", pct: 43, count: 134 },
+            { name: "프론트엔드 테스트 작성", pct: 36, count: 112 },
+            { name: "디자인 시스템 구축 경험", pct: 31, count: 97 }
+          ]
+        },
+        {
+          id: "data",
+          name: "데이터 분석가",
+          aliases: ["Data Analyst", "BI 분석가", "프로덕트 애널리스트"],
+          totalPostings: 245,
+          tech: [
+            { name: "SQL", pct: 92, count: 225 },
+            { name: "Python", pct: 81, count: 198 },
+            { name: "Tableau", pct: 62, count: 152 },
+            { name: "GA4", pct: 54, count: 132 },
+            { name: "BigQuery", pct: 49, count: 120 },
+            { name: "Excel", pct: 46, count: 113 },
+            { name: "Looker Studio", pct: 38, count: 93 },
+            { name: "Amplitude", pct: 34, count: 83 }
+          ],
+          competencies: [
+            { name: "핵심 지표(KPI) 정의·대시보드", pct: 84, count: 206 },
+            { name: "가설 수립·A/B 테스트 분석", pct: 73, count: 179 },
+            { name: "비즈니스 인사이트 도출·보고", pct: 70, count: 172 },
+            { name: "데이터 정합성 검증·전처리", pct: 63, count: 154 },
+            { name: "퍼널·코호트 사용자 행동 분석", pct: 56, count: 137 },
+            { name: "기초 통계·확률적 추론", pct: 48, count: 118 },
+            { name: "유관 부서 커뮤니케이션", pct: 45, count: 110 },
+            { name: "로그 이벤트 택소노미 설계", pct: 33, count: 81 }
+          ]
+        },
+        {
+          id: "aiml",
+          name: "AI/ML 엔지니어",
+          aliases: ["머신러닝 엔지니어", "AI 개발자", "LLM 엔지니어"],
+          totalPostings: 198,
+          tech: [
+            { name: "Python", pct: 95, count: 188 },
+            { name: "PyTorch", pct: 83, count: 164 },
+            { name: "Docker", pct: 65, count: 129 },
+            { name: "FastAPI", pct: 58, count: 115 },
+            { name: "Hugging Face", pct: 54, count: 107 },
+            { name: "AWS", pct: 51, count: 101 },
+            { name: "LangChain", pct: 44, count: 87 },
+            { name: "SQL", pct: 40, count: 79 }
+          ],
+          competencies: [
+            { name: "모델 학습·파인튜닝 실험", pct: 81, count: 160 },
+            { name: "데이터셋 구축·전처리 파이프라인", pct: 75, count: 149 },
+            { name: "논문 리딩·최신 기법 구현", pct: 68, count: 135 },
+            { name: "모델 경량화·추론 최적화", pct: 59, count: 117 },
+            { name: "API 서빙·프로덕션 배포", pct: 55, count: 109 },
+            { name: "평가 지표 설계·성능 검증", pct: 51, count: 101 },
+            { name: "RAG·프롬프트 엔지니어링", pct: 43, count: 85 },
+            { name: "협업·실험 재현성 관리", pct: 38, count: 75 }
+          ]
+        }
+      ];
+
+      const roleTitleEl = document.getElementById("roleTitle");
+      const topbarRoleNameEl = document.getElementById("topbarRoleName");
+      const aliasRowEl = document.getElementById("aliasRow");
+      const totalPostingsEl = document.getElementById("totalPostings");
+      const techCountEl = document.getElementById("techCount");
+      const compCountEl = document.getElementById("compCount");
+      const techListEl = document.getElementById("techList");
+      const compListEl = document.getElementById("compList");
+      const dashboardGridEl = document.getElementById("dashboardGrid");
+      const roleModal = document.getElementById("roleModal");
+      const roleOptionList = document.getElementById("roleOptionList");
+      const openTopBtn = document.getElementById("openRoleModalTop");
+      const openMainBtn = document.getElementById("openRoleModalMain");
+      const closeBtn = document.getElementById("closeRoleModal");
+
+      let currentRoleId = "backend";
+
+      function renderRows(container, items) {
+        container.innerHTML = items
+          .map(
+            (item, idx) => `
+          <li class="demand-row">
+            <span class="demand-name">${item.name}</span>
+            <div class="demand-bar-track">
+              <div class="demand-bar-fill" style="--pct: ${item.pct}%; --delay: ${idx * 45}ms;"></div>
+            </div>
+            <div class="demand-values">
+              <span class="demand-pct">${item.pct}%</span>
+              <span class="demand-count">${item.count}건</span>
+            </div>
+          </li>`
+          )
+          .join("");
+      }
+
+      function renderRole(roleId, animate) {
+        const role = ROLES.find((r) => r.id === roleId) || ROLES[0];
+        currentRoleId = role.id;
+
+        roleTitleEl.textContent = role.name;
+        topbarRoleNameEl.textContent = role.name;
+        totalPostingsEl.textContent = `${role.totalPostings}건`;
+        techCountEl.textContent = `빈도순 · ${role.tech.length}개`;
+        compCountEl.textContent = `빈도순 · ${role.competencies.length}개`;
+
+        aliasRowEl.innerHTML =
+          `<span class="alias-label">통합 직무명</span>` +
+          role.aliases.map((a) => `<span class="alias-chip">${a}</span>`).join("");
+
+        dashboardGridEl.classList.remove("is-animating");
+        renderRows(techListEl, role.tech);
+        renderRows(compListEl, role.competencies);
+
+        if (animate) {
+          void dashboardGridEl.offsetWidth;
+          dashboardGridEl.classList.add("is-animating");
+        }
+
+        renderModalOptions();
+      }
+
+      function renderModalOptions() {
+        roleOptionList.innerHTML = ROLES.map(
+          (role) => `
+          <button type="button" class="role-option ${role.id === currentRoleId ? "is-selected" : ""}" data-role-id="${role.id}">
+            <div>
+              <div class="role-option-name">${role.name}</div>
+              <div class="role-option-aliases">${role.aliases.join(" · ")}</div>
+            </div>
+            <span class="role-option-count">${role.totalPostings}건</span>
+          </button>`
+        ).join("");
+      }
+
+      function openModal() {
+        roleModal.classList.add("is-open");
+        roleModal.setAttribute("aria-hidden", "false");
+        closeBtn.focus();
+      }
+
+      function closeModal() {
+        roleModal.classList.remove("is-open");
+        roleModal.setAttribute("aria-hidden", "true");
+      }
+
+      openTopBtn.addEventListener("click", openModal);
+      openMainBtn.addEventListener("click", openModal);
+      closeBtn.addEventListener("click", closeModal);
+
+      roleModal.addEventListener("click", (e) => {
+        if (e.target === roleModal) closeModal();
+      });
+
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && roleModal.classList.contains("is-open")) {
+          closeModal();
+        }
+      });
+
+      roleOptionList.addEventListener("click", (e) => {
+        const btn = e.target.closest(".role-option");
+        if (!btn) return;
+        const selectedId = btn.getAttribute("data-role-id");
+        try {
+          localStorage.setItem(STORAGE_KEY, selectedId);
+        } catch (_) {}
+        renderRole(selectedId, true);
+        closeModal();
+      });
+
+      let initialId = ROLES[Math.floor(Math.random() * ROLES.length)].id;
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved && ROLES.some((r) => r.id === saved)) {
+          initialId = saved;
+        }
+      } catch (_) {}
+
+      renderRole(initialId, true);
+      try {
+        localStorage.setItem(STORAGE_KEY, initialId);
+      } catch (_) {}
+    })();
+  </script>
+</body>
+</html>
