@@ -1,0 +1,117 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+function repository(t) {
+  const root = mkdtempSync(join(tmpdir(), 'roleatlas hooks '));
+  t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 3 }));
+  const cwd = join(root, '작업 폴더');
+  mkdirSync(cwd);
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
+    !/^(GIT_|NODE_TEST_CONTEXT)/i.test(key)));
+  env.GIT_CONFIG_NOSYSTEM = '1';
+  env.GIT_CONFIG_GLOBAL = join(root, 'global');
+  env.GIT_ALLOW_PROTOCOL = 'file';
+  env.TMPDIR = env.TEMP = env.TMP = root;
+  function run(success, command, ...args) {
+    const result = spawnSync(command, args, { cwd, env, encoding: 'utf8' });
+    assert.ifError(result.error);
+    const output = result.stdout + result.stderr;
+    assert.equal(result.status === 0, success, args.join(' ') + '\n' + output);
+    return output.trim();
+  }
+  const git = (...args) => run(true, 'git', ...args);
+  const reject = (...args) => run(false, 'git', ...args);
+  const configure = (action, success = true) => run(success, process.execPath, 'scripts/hooks.mjs', action);
+  const write = (path, text) => writeFileSync(join(cwd, path), text);
+  const read = path => readFileSync(join(cwd, path), 'utf8');
+  git('init', '-q', '-b', 'main');
+  git('config', 'user.name', 'Test');
+  git('config', 'user.email', 'test@example.invalid');
+  git('init', '-q', '--bare', '../remote.git');
+  git('remote', 'add', 'origin', '../remote.git');
+  for (const dir of ['scripts', '.githooks']) mkdirSync(join(cwd, dir));
+  for (const path of ['scripts/hooks.mjs', 'scripts/run-hook.mjs', '.gitattributes', '.githooks/pre-commit', '.githooks/pre-push']) {
+    copyFileSync(new URL('../' + path, import.meta.url), join(cwd, path));
+    if (path.startsWith('.githooks/')) chmodSync(join(cwd, path), 0o755);
+  }
+  write('scripts/check-docs.mjs', "import {readFileSync} from 'node:fs'; if (readFileSync('data', 'utf8') !== 'ok') throw Error('invalid document');");
+  write('scripts/example.test.mjs', "import {existsSync} from 'node:fs'; if (existsSync('bad-test') || process.env.GIT_DIR) throw Error('test failed');");
+  write('data', 'ok');
+  git('add', '.');
+  return { git, reject, configure, read, write };
+}
+
+test('설치와 복구는 기존 훅, 다른 설정과 설치 후 바뀐 값을 보존한다', t => {
+  const { git, reject, configure, write, read } = repository(t);
+  const key = 'core.hooksPath';
+  for (const scope of ['--global', '--local']) {
+    git('config', scope, key, 'custom');
+    assert.match(configure('install', false), /hooksPath/);
+    assert.equal(git('config', '--get', key), 'custom');
+    git('config', scope, '--unset', key);
+  }
+  configure('install');
+  assert.equal(git('config', '--local', '--get', key), '.githooks');
+  git('config', '--local', key, 'changed');
+  assert.match(configure('remove', false), /설치 기록/);
+  assert.equal(git('config', '--get', key), 'changed');
+  git('config', '--local', key, '.githooks');
+  configure('remove');
+  reject('config', '--get', key);
+  write('.git/hooks/commit-msg', 'original');
+  assert.match(configure('install', false), /기존 Git 훅/);
+  assert.equal(read('.git/hooks/commit-msg'), 'original');
+  reject('config', '--get', key);
+});
+
+test('커밋은 인덱스의 실패만 차단하고 작업 폴더와 스테이징을 보존한다', t => {
+  const { git, reject, configure, read, write } = repository(t);
+  configure('install');
+  write('data', 'invalid');
+  git('add', 'data');
+  write('data', 'ok');
+  const before = git('status', '--porcelain');
+  assert.match(reject('commit', '-m', 'invalid'), /invalid document/);
+  assert.equal(git('status', '--porcelain'), before);
+  assert.equal(git('show', ':data'), 'invalid');
+  assert.equal(read('data'), 'ok');
+  git('add', 'data');
+  write('data', 'unstaged');
+  git('commit', '-m', 'valid');
+  assert.equal(git('show', 'HEAD:data'), 'ok');
+  assert.equal(read('data'), 'unstaged');
+  assert.match(git('ls-files', '--eol', '.githooks'), /attr\/text eol=lf/);
+});
+
+test('푸시는 참조별 끝 커밋에서 문서와 테스트를 검사하고 삭제와 중복을 제외한다', t => {
+  const { git, reject, configure, write, read } = repository(t);
+  git('commit', '-m', 'valid');
+  git('branch', 'good');
+  git('tag', '-a', 'same', '-m', 'alias');
+  write('data', 'invalid');
+  git('commit', '-am', 'bad docs');
+  git('branch', 'bad-docs');
+  write('data', 'ok');
+  write('bad-test', 'invalid');
+  git('add', '.');
+  git('commit', '-m', 'bad tests');
+  git('branch', 'bad-tests');
+  git('rm', 'bad-test');
+  git('commit', '-m', 'clean');
+  configure('install');
+  assert.match(reject('push', 'origin', 'main', 'bad-docs'), /invalid document/);
+  assert.match(reject('push', 'origin', 'bad-tests'), /test failed/);
+  assert.equal(git('ls-remote', 'origin'), '');
+  write('data', 'dirty');
+  git('add', 'data');
+  write('data', 'unstaged');
+  const output = git('push', 'origin', 'good', 'same', 'main');
+  assert.equal(output.match(/푸시 대상 검사/g)?.length, 2);
+  assert.doesNotMatch(git('push', 'origin', ':good'), /푸시 대상 검사/);
+  assert.equal(read('data'), 'unstaged');
+  assert.equal(git('show', ':data'), 'dirty');
+});
