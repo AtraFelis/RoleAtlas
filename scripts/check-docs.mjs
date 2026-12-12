@@ -43,22 +43,30 @@ function parse(text) {
       if (fence.test(raw)) fence = undefined;
       continue;
     }
-    let visible = '';
-    let rest = raw;
-    while (rest) {
-      const boundary = rest.indexOf(comment ? '-->' : '<!--');
-      if (!comment) visible += boundary < 0 ? rest : rest.slice(0, boundary);
-      if (boundary < 0) break;
-      rest = rest.slice(boundary + (comment ? 3 : 4));
-      comment = !comment;
+    if (!comment) {
+      const marker = raw.match(/^ {0,3}(\x60{3,}|~{3,})/)?.[1];
+      if (marker) {
+        fence = new RegExp('^ {0,3}' + marker[0] + '{' + marker.length + ',}\\s*$');
+        continue;
+      }
     }
-    const marker = visible.match(/^ {0,3}(\x60{3,}|~{3,})/)?.[1];
-    if (marker) {
-      fence = new RegExp('^ {0,3}' + marker[0] + '{' + marker.length + ',}\\s*$');
-      continue;
+    // Ignore code spans for links, keep commands in verification tables.
+    let line = '', content = '', cursor = 0;
+    for (const token of raw.matchAll(/<!--|-->|(\x60+)(.*?)\1/g)) {
+      if (!comment) {
+        const chunk = raw.slice(cursor, token.index);
+        line += chunk;
+        content += chunk + (token[2] ?? '');
+      }
+      if (token[0] === '<!--') comment = true;
+      if (token[0] === '-->') comment = false;
+      cursor = token.index + token[0].length;
     }
-    const line = visible.replace(/(\x60+).*?\1/g, '');
-    const heading = visible.match(/^ {0,3}#{1,6}\s+(.+?)\s*#*\s*$/)?.[1];
+    if (!comment) {
+      line += raw.slice(cursor);
+      content += raw.slice(cursor);
+    }
+    const heading = content.match(/^ {0,3}#{1,6}\s+(.+?)\s*#*\s*$/)?.[1];
     if (heading) {
       const base = heading.toLowerCase().replace(/[^\p{L}\p{N}\p{M}_ -]/gu, '').replaceAll(' ', '-');
       let slug = base;
@@ -69,7 +77,7 @@ function parse(text) {
         sections.push(section);
       }
     } else {
-      section.lines.push(line.trim());
+      section.lines.push((section.title === '검증 기록' ? content : line).trim());
     }
     for (const match of line.matchAll(/\[[^\]]*\]\(\s*(?:<([^>]+)>|((?:[^\s()]|\([^()]*\))+))(?:\s+"[^"]*")?\s*\)/g)) {
       const href = match[1] ?? match[2];
@@ -114,7 +122,7 @@ function checkDecision(file, doc, errors) {
     for (let i = 0; i < fields.length; i += 3) {
       const date = fields[i][2];
       const time = Date.parse(date);
-      if (fields[i][1] !== '날짜' || !/^\d{4}-\d\d-\d\d$/.test(date) || !Number.isFinite(time) ||
+      if (fields[i][1] !== '날짜' || !/^(?!0000)\d{4}-\d\d-\d\d$/.test(date) || !Number.isFinite(time) ||
           new Date(time).toISOString().slice(0, 10) !== date) errors.push(file + ': 잘못된 결정 날짜 → ' + date);
       for (const [offset, key] of [[1, '범위'], [2, '이유']]) {
         const field = fields[i + offset];
@@ -176,6 +184,7 @@ function checkPlans(docs, specs, errors) {
     const verified = bodies(doc, '검증 기록').some(lines => {
       const rows = lines.filter(line => line.startsWith('|')).map(line => line.split('|').slice(1, -1).map(v => v.trim()));
       return rows[0]?.[0] === '확인 항목' && rows[0][1] === '결과' && rows.length > 2 &&
+        rows[1].length === 2 && rows[1].every(v => /^:?-{3,}:?$/.test(v)) &&
         rows.slice(2).every(([item, result]) => hasContent(item) && hasContent(result) &&
           !/^(?:확인 항목|검증 항목)$/.test(item) && !/^(?:결과|미실행|검증 결과)$/.test(result));
     });

@@ -164,7 +164,7 @@ test('채택과 기각 결정마다 달력 날짜, 범위, 이유를 확인한�
     docs.delete(idea);
     const path = idea.replace('accepted', state);
     docs.set(intentIndex, docs.get(intentIndex).replace('accepted', state).replace('채택', state === 'accepted' ? '채택' : '기각'));
-    for (const invalid of ['', decision.replace('2024', '2023'), decision.replace('02', '13'),
+    for (const invalid of ['', decision.replace('2024', '2023'), decision.replace('2024', '0000'), decision.replace('02', '13'),
       decision.replace('직무 선택', '<!-- 범위 -->'), decision.replace('비교 기준 확보', '미정'),
       decision.split('- 이유')[0], decision + decision.replace('날짜', '시점')]) {
       docs.set(path, '# INT-005' + invalid);
@@ -221,13 +221,21 @@ test('완료한 계획의 검증 기록에 항목과 결과를 모두 요구하�
   const path = plan.replace('active', 'completed');
   const request = '제품 외 사용자 요청: 문서 연결 확인';
   const table = '\n## 검증 기록\n| 확인 항목 | 결과 |\n| --- | --- |\n';
-  for (const invalid of ['', table, table + '| | 통과 |', table + '| 회귀 검사 | <!-- 통과 --> |',
+  for (const invalid of ['', table, table.replace('---', '항목') + '| 검사 | 통과 |', table + '| | 통과 |', table + '| 회귀 검사 | <!-- 통과 --> |',
     table + '| 회귀 검사 | 미실행 |', table + '| 회귀 검사 | 통과 |\n| 링크 | |']) {
     docs.set(path, request + invalid);
     assert.match(check(docs).errors.join(), /확인 항목과 결과/);
   }
   docs.set(path, request + table + '| 문서 검사 | 48개 통과 |');
+  assert.deepEqual(check(docs).errors, []);
+  docs.set(path, request + table + '| \x60node scripts/check-docs.mjs\x60 | 48개 통과 |');
   const legacy = 'docs/exec-plans/completed/project-harness.md';
   docs.set(legacy, readFileSync(new URL('../' + legacy, import.meta.url), 'utf8'));
   assert.deepEqual(checkDocs(docs, () => true).errors, []);
+});
+
+test('인라인 코드 속 주석 기호 뒤의 실제 링크와 오류 위치를 확인한다', () => {
+  const docs = fixture();
+  docs.set('README.md', '\x60<!--\x60\n[없음](missing.md)');
+  assert.match(check(docs).errors.join(), /README.md:2 끊어진 링크/);
 });
