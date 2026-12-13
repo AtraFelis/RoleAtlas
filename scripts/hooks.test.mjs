@@ -115,6 +115,7 @@ test('푸시는 참조별 커밋에서 문서와 테스트를 검사하고 삭�
   git('add', 'data');
   write('data', 'unstaged');
   const output = git('push', 'origin', 'good', 'same', 'main');
+  assert.equal(git('ls-remote', 'origin', 'refs/heads/main'), git('rev-parse', 'main') + '\trefs/heads/main');
   assert.equal(output.match(/푸시 대상 검사/g)?.length, 2);
   assert.doesNotMatch(git('push', 'origin', ':good'), /푸시 대상 검사/);
   assert.equal(git('push', 'origin', 'main:alias').match(/푸시 대상 검사/g)?.length, 1);
@@ -138,8 +139,8 @@ test('커밋 예정 트리에서 intent-to-add와 실제 빈 파일을 구분한
   assert.equal(git('ls-tree', '--name-only', 'HEAD', 'asset'), 'asset');
 });
 
-test('새 참조와 기존 참조 모두 끝이 정상이어도 미전송 중간 커밋의 실패를 차단한다', t => {
-  const { git, reject, configure, write } = repository(t);
+function checkBrokenHistory(t, replace) {
+  const { git, reject, configure, write, read } = repository(t);
   git('commit', '-m', 'base');
   git('push', 'origin', 'main');
   const base = git('rev-parse', 'HEAD');
@@ -149,14 +150,42 @@ test('새 참조와 기존 참조 모두 끝이 정상이어도 미전송 중간
   const broken = git('rev-parse', 'HEAD');
   git('rm', 'bad-test');
   git('commit', '-m', 'clean');
+  replace?.(git, base, broken, write);
+  write('data', 'staged');
+  git('add', 'data');
+  write('data', 'unstaged');
+  const index = git('ls-files', '--stage');
+  const replacements = git('replace', '-l');
   configure('install');
   for (const ref of ['main', 'main:other']) {
     const output = reject('push', 'origin', ref);
     assert.match(output, /test failed/);
-    assert.ok(output.includes(broken));
+    assert.ok(output.includes('푸시 대상 검사 ' + broken));
     assert.ok(!output.includes('푸시 대상 검사 ' + base));
     assert.equal(git('ls-remote', 'origin'), base + '\trefs/heads/main');
+    assert.equal(git('ls-files', '--stage'), index);
+    assert.equal(read('data'), 'unstaged');
   }
+  assert.equal(git('replace', '-l'), replacements);
+}
+
+test('새 참조와 기존 참조 모두 끝이 정상이어도 미전송 중간 커밋의 실패를 차단한다', t => {
+  checkBrokenHistory(t);
+});
+
+test('끝 커밋의 부모를 로컬에서 바꿔도 원본 이력의 실패를 차단한다', t => {
+  checkBrokenHistory(t, (git, base) => {
+    git('replace', '--graft', 'HEAD', base);
+    assert.equal(git('rev-parse', 'HEAD^'), base);
+  });
+});
+
+test('실패한 중간 커밋을 정상 객체로 대체해도 원본 커밋을 검사한다', t => {
+  checkBrokenHistory(t, (git, base, broken) => {
+    const clean = git('commit-tree', 'HEAD^{tree}', '-p', base, '-m', 'replacement');
+    git('replace', broken, clean);
+    assert.equal(git('ls-tree', broken, 'bad-test'), '');
+  });
 });
 
 test('경로를 지정한 커밋은 Git이 전달한 임시 인덱스를 검사한다', t => {
@@ -209,4 +238,62 @@ test('푸시 대상 조회가 실패하거나 기존 원격 객체를 찾을 수
   const shallow = pushHook('../remote.git', prefix + '0'.repeat(head.length) + '\n');
   assert.equal(shallow.status, 1);
   assert.match(shallow.stderr, /전체 커밋 이력 필요/);
+});
+
+test('파일 대체가 있어도 인덱스와 전송 커밋의 원본 내용을 검사한다', t => {
+  const { git, reject, configure, write, read } = repository(t);
+  git('commit', '-m', 'base');
+  const good = git('rev-parse', 'HEAD:data');
+  write('data', 'invalid');
+  git('commit', '-am', 'broken');
+  const bad = git('rev-parse', 'HEAD:data');
+  git('replace', bad, good);
+  assert.equal(git('show', 'HEAD:data'), 'ok');
+  configure('install');
+  const index = git('ls-files', '--stage');
+  assert.match(reject('commit', '--allow-empty', '-m', 'still broken'), /invalid document/);
+  const output = reject('push', 'origin', 'main');
+  assert.match(output, /invalid document/);
+  assert.ok(output.includes('푸시 대상 검사 ' + git('rev-parse', 'HEAD')));
+  assert.equal(git('ls-files', '--stage'), index);
+  assert.equal(read('data'), 'invalid');
+  assert.equal(git('ls-remote', 'origin'), '');
+  assert.equal(git('show', 'HEAD:data'), 'ok');
+});
+
+test('중간 커밋의 트리를 정상 트리로 대체해도 실패를 차단한다', t => {
+  checkBrokenHistory(t, (git, base, broken) => {
+    git('replace', broken + '^{tree}', 'HEAD^{tree}');
+    assert.equal(git('ls-tree', broken, 'bad-test'), '');
+  });
+});
+
+test('구형 grafts가 중간 커밋을 숨겨도 실제 전송 이력을 검사한다', t => {
+  checkBrokenHistory(t, (git, base, broken, write) => {
+    git('config', 'advice.graftFileDeprecated', 'false');
+    write('.git/info/grafts', git('rev-parse', 'HEAD') + ' ' + base + '\n');
+  });
+});
+
+test('원본이 정상이면 로컬 파일 대체와 관계없이 정확한 커밋을 전송한다', t => {
+  const { git, configure, write, read } = repository(t);
+  const checkEnv = `
+    if (process.env.GIT_NO_REPLACE_OBJECTS !== '1' || process.env.GIT_GRAFT_FILE !== '') {
+      throw Error('local history overrides enabled');
+    }
+  `;
+  for (const path of ['scripts/check-docs.mjs', 'scripts/example.test.mjs']) {
+    write(path, read(path) + checkEnv);
+    git('add', path);
+  }
+  const good = git('rev-parse', ':data');
+  const other = git('rev-parse', ':.gitattributes');
+  git('replace', good, other);
+  configure('install');
+  git('commit', '-m', 'valid');
+  const tip = git('rev-parse', 'HEAD');
+  git('push', 'origin', 'main');
+  assert.equal(git('ls-remote', 'origin'), tip + '\trefs/heads/main');
+  assert.equal(git('--git-dir=../remote.git', 'show', 'main:data'), 'ok');
+  assert.equal(git('show', 'HEAD:data'), read('.gitattributes').trim());
 });

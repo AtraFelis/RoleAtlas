@@ -3,7 +3,18 @@ import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync,
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-const git = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
+// Local replacements and legacy grafts can hide parents or substitute blob contents.
+const originalObjects = { GIT_NO_REPLACE_OBJECTS: '1', GIT_GRAFT_FILE: '' };
+
+function runGit(args, options) {
+  return execFileSync('git', ['--no-replace-objects', ...args], {
+    encoding: 'utf8', maxBuffer: 32 * 1024 * 1024,
+    env: { ...process.env, ...originalObjects },
+    ...options,
+  });
+}
+
+const git = (...args) => runGit(args);
 
 // Read raw blobs. Neither checkout filters nor unstaged attributes may change the snapshot.
 function snapshot(root, commit) {
@@ -22,7 +33,7 @@ function snapshot(root, commit) {
     mkdirSync(dirname(target), { recursive: true });
     const fd = openSync(target, 'wx', mode === '100755' ? 0o755 : 0o644);
     try {
-      execFileSync('git', ['cat-file', 'blob', blob], { stdio: ['ignore', fd, 'inherit'] });
+      runGit(['cat-file', 'blob', blob], { stdio: ['ignore', fd, 'inherit'] });
     } finally {
       closeSync(fd);
     }
@@ -35,6 +46,7 @@ function check(commit) {
     snapshot(root, commit);
     const env = { ...process.env };
     for (const name of git('rev-parse', '--local-env-vars').trim().split(/\r?\n/)) delete env[name];
+    Object.assign(env, originalObjects);
     const run = (...args) => execFileSync(process.execPath, args, { cwd: root, stdio: 'inherit', env });
     run('scripts/check-docs.mjs');
     if (commit) {
@@ -51,8 +63,8 @@ function remoteCommits(url) {
   if (!url) throw new Error('새 참조의 푸시 대상 URL 필요');
   let refs;
   try {
-    refs = execFileSync('git', ['ls-remote', '--refs', '--heads', '--tags', '--', url],
-      { encoding: 'utf8', stdio: 'pipe' });
+    refs = runGit(['ls-remote', '--refs', '--heads', '--tags', '--', url],
+      { stdio: 'pipe' });
   } catch {
     // The URL can contain credentials.
     throw new Error('푸시 대상 참조 조회 실패');
@@ -60,8 +72,8 @@ function remoteCommits(url) {
   // Unknown remote histories cannot safely be subtracted. Check a superset instead.
   const ids = refs.split(/\r?\n/).filter(Boolean).map(line => line.split('\t')[0] + '^{commit}');
   if (!ids.length) return [];
-  const objects = execFileSync('git', ['cat-file', '--batch-check=%(objectname) %(objecttype)'],
-    { input: ids.join('\n') + '\n', encoding: 'utf8', stdio: 'pipe' });
+  const objects = runGit(['cat-file', '--batch-check=%(objectname) %(objecttype)'],
+    { input: ids.join('\n') + '\n', stdio: 'pipe' });
   return objects.split(/\r?\n/).filter(line => line.endsWith(' commit')).map(line => line.split(' ')[0]);
 }
 
@@ -85,8 +97,8 @@ function pushedCommits(input, url) {
   }
   if (creating) for (const sha of remoteCommits(url)) bases.add(sha);
   const revisions = [...tips, ...[...bases].map(sha => '^' + sha)];
-  const range = execFileSync('git', ['rev-list', '--reverse', '--topo-order', '--stdin'],
-    { input: revisions.join('\n') + '\n', encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
+  const range = runGit(['rev-list', '--reverse', '--topo-order', '--stdin'],
+    { input: revisions.join('\n') + '\n' });
   // Always check the destination tips, even when publishing another name for an existing commit.
   return new Set([...range.split(/\r?\n/).filter(Boolean), ...tips]);
 }
