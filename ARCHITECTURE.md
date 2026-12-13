@@ -2,6 +2,39 @@
 
 현재 정해진 구조는 기획을 기록하고 개발 작업을 이어 가는 방법이다. 서비스 구성 요소와 배포 방식은 아직 미정이다.
 
+## 폴더 구조
+
+```text
+RoleAtlas/
+├── AGENTS.md
+├── README.md
+├── ARCHITECTURE.md
+├── intent.md                   # 제품 방향과 기존 기획
+├── docs/
+│   ├── intents/
+│   │   ├── accepted/
+│   │   ├── draft/
+│   │   └── rejected/
+│   ├── specs/
+│   ├── design-docs/
+│   ├── decisions/
+│   ├── exec-plans/
+│   │   ├── active/
+│   │   └── completed/
+│   ├── templates/
+│   ├── harness.md
+│   ├── DESIGN.md
+│   ├── QUALITY.md
+│   ├── SECURITY.md
+│   └── GLOSSARY.md
+├── .agents/
+│   └── skills/                 # 프로젝트 전용 스킬 6개
+├── scripts/
+│   ├── check-docs.mjs
+│   └── check-docs.test.mjs
+└── design/                     # 기존 디자인 시안
+```
+
 ## 무엇을 어디서 확인할까?
 
 | 질문 | 기준 문서 | 연결 기준 |
