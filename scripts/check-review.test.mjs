@@ -171,3 +171,75 @@ test('신뢰 리뷰어의 hold는 같은 계정이 제출한 최신 유효 승�
   input.reviews.push({ ...hold, commit_id: head });
   blocked(input);
 });
+
+// The manual record is supplied privately, never read from the PR itself.
+function soloCase() {
+  const input = sample();
+  const owner = { id: 107051266, type: 'User' };
+  const repo = { full_name: 'AtraFelis/RoleAtlas', owner };
+  input.pr.user = owner;
+  input.pr.base.repo = repo;
+  input.pr.head.repo = repo;
+  const reviewRecord = { ...JSON.parse(input.reviews[0].body), head, number: 9 };
+  input.reviews = [];
+  const approval = { number: 9, base, head, verdict: 'approve-merge', source: '사용자 대화의 병합 승인' };
+  const run = (...args) => {
+    const path = args.at(-1);
+    if (args[0] === 'pr') return 'RoleAtlas verification\tpass\t1m';
+    if (path === 'user') return JSON.stringify(owner);
+    if (path.includes('/files?')) return JSON.stringify(input.files);
+    if (path.includes('/reviews?')) return JSON.stringify(input.reviews);
+    if (path.includes('/runs?')) return JSON.stringify({ workflow_runs: [input.workflow] });
+    return JSON.stringify(input.pr);
+  };
+  return { input, reviewRecord, approval, run };
+}
+
+test('1인 운영도 별도 세션의 같은 PR·기준·대상 검토가 필요하다', () => {
+  const { input, reviewRecord, run } = soloCase();
+  input.pr.body = JSON.stringify(reviewRecord);
+  assert.ok(checkPullRequest('9', run).length);
+  assert.deepEqual(checkPullRequest('9', run, { review: reviewRecord }), []);
+  for (const patch of [{ number: 8 }, { base: head }, { head: base }, { reviewerAlias: ' ONE ' },
+    { sessionsVerified: false }, { reviewerModel: 'A' }, { blockers: 1 }, { verdict: 'hold' }]) {
+    assert.ok(checkPullRequest('9', run, { review: { ...reviewRecord, ...patch } }).length);
+  }
+});
+
+test('1인 운영의 고위험 변경에는 별도 사용자 병합 승인 근거가 필요하다', () => {
+  const { input, reviewRecord: review, approval, run } = soloCase();
+  input.files[0].filename = 'scripts/run-hook.mjs';
+  for (const patch of [{ number: 8 }, { base: head }, { head: base }, { verdict: 'start' }, { source: ' ' }]) {
+    assert.ok(checkPullRequest('9', run, { review, approval: { ...approval, ...patch } }).length);
+  }
+  assert.ok(checkPullRequest('9', run, { review }).length);
+  assert.deepEqual(checkPullRequest('9', run, { review, approval }), []);
+  assert.ok(checkPullRequest('9', run, { approval }).length);
+});
+
+test('1인 운영에서 계정·저장소·CI·리뷰 차단 조건을 우회할 수 없다', () => {
+  const { input, reviewRecord: review, approval, run } = soloCase();
+  const record = { review, approval };
+  const replace = (method, value) => (...args) => args[0] === method || args.at(-1) === method ? value : run(...args);
+  for (const user of [{ id: 1, type: 'User' }, { id: 107051266, type: 'Bot' }]) {
+    assert.ok(checkPullRequest('9', replace('user', JSON.stringify(user)), record).length);
+  }
+  for (const checks of ['other\tpass', 'RoleAtlas verification\tfail']) {
+    assert.ok(checkPullRequest('9', replace('pr', checks), record).length);
+  }
+  const denied = () => assert.ok(checkPullRequest('9', run, record).length);
+  input.pr.draft = true; denied(); input.pr.draft = false;
+  input.workflow.conclusion = 'failure'; denied(); input.workflow.conclusion = 'success';
+  input.reviews.push({ user: { id: 77 }, state: 'CHANGES_REQUESTED' }); denied();
+  input.reviews = [{ user: input.pr.user, state: 'COMMENTED', body: '{"verdict":"hold"}' }]; denied();
+  const release = { user: input.pr.user, state: 'COMMENTED', commit_id: base,
+    submitted_at: '2026-12-13T02:00:00Z', body: JSON.stringify({ base, verdict: 'release-hold', blockers: 0 }) };
+  input.reviews.push(release);
+  denied();
+  release.commit_id = head;
+  assert.deepEqual(checkPullRequest('9', run, record), []);
+  assert.ok(checkPullRequest('9', run, { approval }).length);
+  input.pr.head.repo = { full_name: 'other/RoleAtlas' }; denied();
+  input.pr.head.repo = input.pr.base.repo;
+  input.pr.user = { id: 7, type: 'User' }; denied();
+});

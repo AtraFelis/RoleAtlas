@@ -1,9 +1,11 @@
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // Only a separately approved policy change in the trusted checkout may populate these IDs.
 const trust = { reviewers: [], users: [] };
+const soloOwner = 107051266; // AtraFelis, independently checked via gh api user.
 const repository = 'AtraFelis/RoleAtlas';
 const sha = value => typeof value === 'string' && /^[a-f0-9]{40}$/.test(value);
 const text = value => typeof value === 'string' && value.trim().length > 0;
@@ -28,7 +30,28 @@ function independent(record, base) {
     text(record.findings) && record.blockers === 0 && record.verdict === 'approve';
 }
 
-export function evaluate({ pr, files, reviews, workflow, required }, policy = trust) {
+// Manual reconciliation only. A record is not proof of a human decision or of a session.
+function checkSolo({ actor, record }, pr, files, errors) {
+  const owner = user => user?.type === 'User' && user.id === soloOwner;
+  if (!owner(actor) || !owner(pr.user) || !owner(pr.base.repo?.owner) ||
+      pr.base.repo.full_name !== repository || pr.head.repo?.full_name !== repository) {
+    errors.push('1인 운영은 저장소 소유자 본인의 동일 저장소 PR에서만 사용 가능');
+  }
+  const matches = item => item?.number === pr.number && item.base === pr.base.sha && item.head === pr.head.sha;
+  const { review, approval } = record;
+  if (!matches(review) || !independent(review, pr.base.sha)) {
+    errors.push('동일 PR과 최신 커밋에 대한 별도 세션 검토 원본 확인 필요');
+  }
+  const low = review?.risk === 'wording-only' && wordingOnly(files);
+  if (!low && (!matches(approval) || approval.verdict !== 'approve-merge' || !text(approval.source))) {
+    errors.push('고위험 또는 미분류 변경에 사용자 병합 승인과 원본 출처 필요');
+  }
+}
+
+const wordingOnly = files => Array.isArray(files) && files.length > 0 &&
+  files.every(file => file.status === 'modified' && lowRiskPath(file.filename));
+
+export function evaluate({ pr, files, reviews, workflow, required }, policy = trust, solo = null) {
   const head = pr.head.sha;
   const base = pr.base.sha;
   const author = pr.user.id;
@@ -52,8 +75,13 @@ export function evaluate({ pr, files, reviews, workflow, required }, policy = tr
     const id = review.user.id;
     if (review.state === 'COMMENTED') {
       const note = evidence(review);
-      if (policy.reviewers.includes(id) && (note?.blockers > 0 || note?.verdict === 'hold')) {
+      if ((policy.reviewers.includes(id) || (solo && id === soloOwner)) &&
+          (note?.blockers > 0 || note?.verdict === 'hold')) {
         holds.add(id);
+      } else if (solo && id === soloOwner && review.user.type === 'User' &&
+          review.commit_id === head && note?.base === base && note.verdict === 'release-hold' &&
+          note.blockers === 0 && text(review.submitted_at) && Number.isFinite(Date.parse(review.submitted_at))) {
+        holds.delete(id);
       }
       continue;
     }
@@ -84,11 +112,14 @@ export function evaluate({ pr, files, reviews, workflow, required }, policy = tr
     }
     approved.push({ id, record });
   }
+  if (solo) {
+    checkSolo(solo, pr, files, errors);
+    return errors;
+  }
   const reviewers = approved.filter(({ id, record }) =>
     policy.reviewers.includes(id) && independent(record, base));
   if (!reviewers.length) errors.push('신뢰하는 독립 리뷰어의 최신 커밋 원본 세션 확인 필요');
-  const low = reviewers.length > 0 && reviewers.every(({ record }) => record.risk === 'wording-only') &&
-    files.every(file => file.status === 'modified' && lowRiskPath(file.filename));
+  const low = reviewers.length > 0 && reviewers.every(({ record }) => record.risk === 'wording-only') && wordingOnly(files);
   if (!low && !approved.some(({ id, record }) => policy.users.includes(id) &&
       !policy.reviewers.includes(id) && record?.base === base && record.verdict === 'approve-merge')) {
     errors.push('고위험 또는 미분류 변경에 사용자 병합 승인 필요');
@@ -100,7 +131,7 @@ function gh(...args) {
   return execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
 }
 
-export function checkPullRequest(number, run = gh) {
+export function checkPullRequest(number, run = gh, manualRecord = undefined) {
   if (!/^[1-9]\d*$/.test(number)) throw new Error('PR 번호 필요');
   const api = path => JSON.parse(run('api', '--hostname', 'github.com', 'repos/' + repository + '/' + path));
   const path = 'pulls/' + number;
@@ -117,7 +148,11 @@ export function checkPullRequest(number, run = gh) {
   const rows = checks.trim().split(/\r?\n/).map(line => line.split('\t'));
   const required = rows.some(([name]) => name === 'RoleAtlas verification') &&
     rows.every(([, status]) => status === 'pass');
-  const errors = evaluate({ pr, files, reviews, workflow, required });
+  const solo = manualRecord === undefined ? null : {
+    actor: JSON.parse(run('api', '--hostname', 'github.com', 'user')),
+    record: manualRecord,
+  };
+  const errors = evaluate({ pr, files, reviews, workflow, required }, trust, solo);
   const current = api(path);
   if (current.head.sha !== pr.head.sha || current.base.sha !== pr.base.sha ||
       current.state !== pr.state || current.draft !== pr.draft) errors.push('PR 변경 후 다시 검사 필요');
@@ -126,13 +161,18 @@ export function checkPullRequest(number, run = gh) {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    const errors = checkPullRequest(process.argv[2]);
+    const [, , number, mode, ...extra] = process.argv;
+    if (extra.length || (mode !== undefined && mode !== '--solo')) throw new Error('사용법 확인 필요');
+    const manual = mode === '--solo' ? JSON.parse(readFileSync(0, 'utf8')) : undefined;
+    const errors = checkPullRequest(number, gh, manual);
     if (errors.length) {
       console.error(errors.join('\n'));
       process.exitCode = 1;
+    } else if (manual) {
+      console.log('원격 검사와 수동 기록의 조건 일치. 원본 세션과 사용자 의사를 직접 확인한 뒤 병합하세요.');
     } else console.log('리뷰와 검사 근거 확인 완료. 병합 직전 SHA를 다시 대조하세요.');
   } catch {
-    console.error('병합 보류. PR 번호, gh 읽기 권한과 필수 검사 설정 및 결과를 확인하세요.');
+    console.error('병합 보류. PR 번호, 수동 기록 형식, gh 권한과 필수 검사 설정 및 결과를 확인하세요.');
     process.exitCode = 1;
   }
 }
