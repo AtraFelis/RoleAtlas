@@ -1,0 +1,25 @@
+# Stitch 작업 파일 (공유 시안은 design/에 보관)
+/.stitch/
+
+# 로컬 인증 정보와 환경 변수
+/.aws/
+/.codex/auth.json
+.env
+.env.*
+!.env.example
+!.env.*.example
+!.env.template
+
+# Node 의존성과 테스트 결과
+node_modules/
+coverage/
+.nyc_output/
+npm-debug.log*
+
+# 운영체제와 편집기의 임시 파일
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+*.swo
+*~
