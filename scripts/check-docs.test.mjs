@@ -266,3 +266,26 @@ test('디스크 검사에서 PR 양식을 읽고 다른 숨김 폴더는 순회�
   writeFileSync(join(root, path), '[없음](missing.md)');
   assert.throws(checkProject, /pull_request_template.md:1 끊어진 링크/);
 });
+
+test('검증 표의 이스케이프된 파이프는 결과 열을 대신하지 않는다', () => {
+  const docs = fixture();
+  const path = plan.replace('active', 'completed');
+  const table = '제품 외 사용자 요청: 문서 연결 확인\n## 검증 기록\n| 확인 항목 | 결과 |\n| --- | --- |\n';
+  for (const row of ['| 조회 \\| 정렬 | |', '| 조회 | 정렬 | |', '| 조회 | 결과 \\|']) {
+    docs.set(path, table + row);
+    assert.match(check(docs).errors.join(), /확인 항목과 결과/);
+  }
+  for (const row of ['| 조회 \\| 정렬 | 통과 |', '| 조회 | 정렬 \\| 검색 성공 |', '| 조회 \\\\| 통과 |']) {
+    docs.set(path, table + row);
+    assert.deepEqual(check(docs).errors, []);
+  }
+});
+
+test('명세의 인라인 코드는 본문으로 읽되 직접 링크를 대신할 수 없다', () => {
+  const docs = fixture();
+  docs.set(index, '[직무](role.md)');
+  docs.set(file, spec.replace('직무 탐색', '\x60roles\x60').replace('\n직무 선택', '\n- \x60GET /roles\x60'));
+  assert.deepEqual(check(docs).errors, []);
+  docs.set(file, docs.get(file).replace(/\[INT-.+/, '\x60$&\x60'));
+  assert.match(check(docs).errors.join(), /채택한 개별 기획/);
+});

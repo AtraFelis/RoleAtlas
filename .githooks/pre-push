@@ -1,2 +1,2 @@
 #!/bin/sh
-exec node scripts/run-hook.mjs pre-push
+exec node scripts/run-hook.mjs pre-push "$2"

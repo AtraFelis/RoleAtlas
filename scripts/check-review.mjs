@@ -45,23 +45,39 @@ export function evaluate({ pr, files, reviews, workflow, required }, policy = tr
     errors.push('최신 PR 워크플로와 원격 필수 검사 통과 필요');
   }
 
-  // A newer verdict or dismissal supersedes the previous one from that account.
+  // GitHub returns reviews in chronological order. A draft cannot replace a submitted verdict.
   const latest = new Map();
+  const holds = new Set();
   for (const review of reviews) {
+    const id = review.user.id;
     if (review.state === 'COMMENTED') {
       const note = evidence(review);
-      if (policy.reviewers.includes(review.user.id) && (note?.blockers > 0 || note?.verdict === 'hold')) {
-        errors.push('차단 의견 해결 필요');
+      if (policy.reviewers.includes(id) && (note?.blockers > 0 || note?.verdict === 'hold')) {
+        holds.add(id);
       }
       continue;
     }
-    latest.set(review.user.id, review);
+    if (review.state === 'CHANGES_REQUESTED') {
+      latest.set(id, review);
+      continue;
+    }
+    if (!text(review.submitted_at) || !Number.isFinite(Date.parse(review.submitted_at))) continue;
+    if (review.state === 'DISMISSED') {
+      // Dismissal invalidates an approval, not a separate outstanding request for changes.
+      if (latest.get(id)?.state === 'APPROVED') latest.delete(id);
+      continue;
+    }
+    if (review.state !== 'APPROVED' || review.commit_id !== head) continue;
+    latest.set(id, review);
+    if (holds.has(id) && review.user.type === 'User' && independent(evidence(review), base)) {
+      holds.delete(id);
+    }
   }
+  if (holds.size) errors.push('차단 의견 해결 필요');
   const approved = [];
   for (const [id, review] of latest) {
     if (review.state === 'CHANGES_REQUESTED') errors.push('차단 리뷰 해결 필요');
-    if (id === author || review.user.type !== 'User' || review.state !== 'APPROVED' ||
-        review.commit_id !== head || !text(review.submitted_at)) continue;
+    if (id === author || review.user.type !== 'User' || review.state !== 'APPROVED') continue;
     const record = evidence(review);
     if (policy.reviewers.includes(id) && !independent(record, base)) {
       errors.push('리뷰 판정과 차단 의견 확인 필요');

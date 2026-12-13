@@ -142,3 +142,32 @@ test('CI는 읽기 전용으로 두 이벤트의 대상 커밋에서 문서와 �
   }
   assert.doesNotMatch(workflow, /pull_request_target|secrets\.|:\s*write/);
 });
+
+test('미제출 리뷰와 일반 의견은 기존 변경 요청을 해제하지 못한다', () => {
+  const input = sample();
+  const change = { ...review(4, {}), state: 'CHANGES_REQUESTED' };
+  for (const patch of [{ state: 'PENDING', submitted_at: null }, { state: 'COMMENTED' },
+    { state: 'APPROVED', submitted_at: null }, { state: 'DISMISSED', submitted_at: null },
+    { state: 'DISMISSED' }, { state: 'APPROVED', commit_id: base }]) {
+    blocked({ ...input, reviews: [...input.reviews, change, { ...change, ...patch }] });
+  }
+  const pending = { ...input.reviews[0], state: 'PENDING', submitted_at: null };
+  assert.deepEqual(evaluate({ ...input, reviews: [...input.reviews, pending] }, policy), []);
+});
+
+test('신뢰 리뷰어의 hold는 같은 계정이 제출한 최신 유효 승인으로 해소한다', () => {
+  const input = sample();
+  const hold = { ...review(4, { verdict: 'hold', blockers: 1 }), state: 'COMMENTED', commit_id: base };
+  const approve = { ...input.reviews[0], user: hold.user };
+  input.reviews.unshift(hold);
+  blocked(input);
+  for (const patch of [{ commit_id: base }, { submitted_at: null }, { state: 'DISMISSED' },
+    { state: 'COMMENTED' }, { body: '{}' }, { submitted_at: 'invalid' },
+    { body: sample({ base: head }).reviews[0].body }]) {
+    blocked({ ...input, reviews: [...input.reviews, { ...approve, ...patch }] });
+  }
+  input.reviews.push(approve);
+  assert.deepEqual(evaluate(input, policy), []);
+  input.reviews.push({ ...hold, commit_id: head });
+  blocked(input);
+});

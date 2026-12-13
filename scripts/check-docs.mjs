@@ -51,7 +51,7 @@ function parse(text) {
         continue;
       }
     }
-    // Ignore code spans for links, keep commands in verification tables.
+    // Inline code is visible prose, but links and headings inside it are examples.
     let line = '', content = '', cursor = 0;
     for (const token of raw.matchAll(/<!--|-->|(\x60+)(.*?)\1/g)) {
       if (!comment) {
@@ -67,7 +67,7 @@ function parse(text) {
       line += raw.slice(cursor);
       content += raw.slice(cursor);
     }
-    const heading = content.match(/^ {0,3}#{1,6}\s+(.+?)\s*#*\s*$/)?.[1];
+    const heading = /^ {0,3}#{1,6}\s/.test(line) && content.match(/^ {0,3}#{1,6}\s+(.+?)\s*#*\s*$/)?.[1];
     if (heading) {
       const base = heading.toLowerCase().replace(/[^\p{L}\p{N}\p{M}_ -]/gu, '').replaceAll(' ', '-');
       let slug = base;
@@ -78,7 +78,8 @@ function parse(text) {
         sections.push(section);
       }
     } else {
-      section.lines.push((section.title === '검증 기록' ? content : line).trim());
+      const visible = ['검증 기록', '목적', '핵심 요구사항'].includes(section.title);
+      section.lines.push((visible ? content : line).trim());
     }
     for (const match of line.matchAll(/\[[^\]]*\]\(\s*(?:<([^>]+)>|((?:[^\s()]|\([^()]*\))+))(?:\s+"[^"]*")?\s*\)/g)) {
       const href = match[1] ?? match[2];
@@ -164,6 +165,20 @@ function checkIntents(docs, errors) {
   return { count: ids.size, accepted };
 }
 
+// Only unescaped pipes delimit cells. A backslash can itself be escaped.
+function tableCells(line) {
+  const cells = [];
+  let start = 1;
+  for (let i = 1; i < line.length; i++) {
+    if (line[i] === '\\') i++;
+    else if (line[i] === '|') {
+      cells.push(line.slice(start, i).trim());
+      start = i + 1;
+    }
+  }
+  return start === line.length ? cells : [];
+}
+
 function checkPlans(docs, specs, errors) {
   const documents = prefix => new Set([...docs.keys()].filter(path =>
     path.startsWith(prefix) && posix.basename(path) !== 'README.md'));
@@ -183,9 +198,9 @@ function checkPlans(docs, specs, errors) {
     }
     if (!file.startsWith('docs/exec-plans/completed/')) continue;
     const verified = bodies(doc, '검증 기록').some(lines => {
-      const rows = lines.filter(line => line.startsWith('|')).map(line => line.split('|').slice(1, -1).map(v => v.trim()));
+      const rows = lines.filter(line => line.startsWith('|')).map(tableCells);
       return rows[0]?.[0] === '확인 항목' && rows[0][1] === '결과' && rows.length > 2 &&
-        rows[1].length === 2 && rows[1].every(v => /^:?-{3,}:?$/.test(v)) &&
+        rows.every(row => row.length === 2) && rows[1].every(v => /^:?-{3,}:?$/.test(v)) &&
         rows.slice(2).every(([item, result]) => hasContent(item) && hasContent(result) &&
           !/^(?:확인 항목|검증 항목)$/.test(item) && !/^(?:결과|미실행|검증 결과)$/.test(result));
     });

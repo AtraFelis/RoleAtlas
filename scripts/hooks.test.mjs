@@ -42,7 +42,13 @@ function repository(t) {
   write('scripts/example.test.mjs', "import {existsSync} from 'node:fs'; if (existsSync('bad-test') || process.env.GIT_DIR) throw Error('test failed');");
   write('data', 'ok');
   git('add', '.');
-  return { git, reject, configure, read, write };
+  function pushHook(url, input) {
+    const result = spawnSync(process.execPath, ['scripts/run-hook.mjs', 'pre-push', url],
+      { cwd, env, input, encoding: 'utf8' });
+    assert.ifError(result.error);
+    return result;
+  }
+  return { git, reject, configure, read, write, pushHook };
 }
 
 test('설치와 복구는 기존 훅, 다른 설정과 설치 후 바뀐 값을 보존한다', t => {
@@ -87,21 +93,20 @@ test('커밋은 인덱스의 실패만 차단하고 작업 폴더와 스테이�
   assert.match(git('ls-files', '--eol', '.githooks'), /attr\/text eol=lf/);
 });
 
-test('푸시는 참조별 끝 커밋에서 문서와 테스트를 검사하고 삭제와 중복을 제외한다', t => {
+test('푸시는 참조별 커밋에서 문서와 테스트를 검사하고 삭제와 중복을 제외한다', t => {
   const { git, reject, configure, write, read } = repository(t);
   git('commit', '-m', 'valid');
   git('branch', 'good');
   git('tag', '-a', 'same', '-m', 'alias');
+  git('switch', '-c', 'bad-docs');
   write('data', 'invalid');
   git('commit', '-am', 'bad docs');
-  git('branch', 'bad-docs');
-  write('data', 'ok');
+  git('switch', '-c', 'bad-tests', 'good');
   write('bad-test', 'invalid');
   git('add', '.');
   git('commit', '-m', 'bad tests');
-  git('branch', 'bad-tests');
-  git('rm', 'bad-test');
-  git('commit', '-m', 'clean');
+  git('switch', 'main');
+  git('commit', '--allow-empty', '-m', 'clean');
   configure('install');
   assert.match(reject('push', 'origin', 'main', 'bad-docs'), /invalid document/);
   assert.match(reject('push', 'origin', 'bad-tests'), /test failed/);
@@ -112,6 +117,96 @@ test('푸시는 참조별 끝 커밋에서 문서와 테스트를 검사하고 �
   const output = git('push', 'origin', 'good', 'same', 'main');
   assert.equal(output.match(/푸시 대상 검사/g)?.length, 2);
   assert.doesNotMatch(git('push', 'origin', ':good'), /푸시 대상 검사/);
+  assert.equal(git('push', 'origin', 'main:alias').match(/푸시 대상 검사/g)?.length, 1);
   assert.equal(read('data'), 'unstaged');
   assert.equal(git('show', ':data'), 'dirty');
+});
+
+test('커밋 예정 트리에서 intent-to-add와 실제 빈 파일을 구분한다', t => {
+  const { git, reject, configure, write, read } = repository(t);
+  configure('install');
+  write('scripts/check-docs.mjs', "import {existsSync} from 'node:fs'; if (!existsSync('asset')) throw Error('missing asset');");
+  git('add', 'scripts/check-docs.mjs');
+  write('asset', '');
+  git('add', '-N', 'asset');
+  const before = git('status', '--porcelain');
+  assert.match(reject('commit', '-m', 'missing'), /missing asset/);
+  assert.equal(git('status', '--porcelain'), before);
+  assert.equal(read('asset'), '');
+  git('add', 'asset');
+  git('commit', '-m', 'included');
+  assert.equal(git('ls-tree', '--name-only', 'HEAD', 'asset'), 'asset');
+});
+
+test('새 참조와 기존 참조 모두 끝이 정상이어도 미전송 중간 커밋의 실패를 차단한다', t => {
+  const { git, reject, configure, write } = repository(t);
+  git('commit', '-m', 'base');
+  git('push', 'origin', 'main');
+  const base = git('rev-parse', 'HEAD');
+  write('bad-test', 'invalid');
+  git('add', 'bad-test');
+  git('commit', '-m', 'broken');
+  const broken = git('rev-parse', 'HEAD');
+  git('rm', 'bad-test');
+  git('commit', '-m', 'clean');
+  configure('install');
+  for (const ref of ['main', 'main:other']) {
+    const output = reject('push', 'origin', ref);
+    assert.match(output, /test failed/);
+    assert.ok(output.includes(broken));
+    assert.ok(!output.includes('푸시 대상 검사 ' + base));
+    assert.equal(git('ls-remote', 'origin'), base + '\trefs/heads/main');
+  }
+});
+
+test('경로를 지정한 커밋은 Git이 전달한 임시 인덱스를 검사한다', t => {
+  const { git, reject, configure, write } = repository(t);
+  git('commit', '-m', 'base');
+  configure('install');
+  write('data', 'invalid');
+  write('other', 'staged');
+  git('add', 'other');
+  assert.match(reject('commit', '--only', '-m', 'invalid', '--', 'data'), /invalid document/);
+  assert.equal(git('show', ':other'), 'staged');
+  assert.equal(git('show', ':data'), 'ok');
+  write('data', 'ok');
+  git('commit', '-m', 'other');
+  assert.equal(git('show', 'HEAD:other'), 'staged');
+});
+
+test('혼합 푸시는 실제 push URL의 공통 이력을 빼고 각 중간 커밋과 끝을 한 번씩 검사한다', t => {
+  const { git, configure } = repository(t);
+  git('commit', '-m', 'base');
+  git('init', '--bare', '-q', '../fetch.git');
+  git('remote', 'set-url', 'origin', '../fetch.git');
+  git('remote', 'set-url', '--push', 'origin', '../remote.git');
+  git('branch', 'side');
+  git('commit', '--allow-empty', '-m', 'published');
+  git('push', 'origin', 'main', 'side');
+  const published = git('rev-parse', 'HEAD');
+  git('commit', '--allow-empty', '-m', 'middle');
+  const middle = git('rev-parse', 'HEAD');
+  git('commit', '--allow-empty', '-m', 'tip');
+  const tip = git('rev-parse', 'HEAD');
+  configure('install');
+  const output = git('push', 'origin', 'main:side', 'main:extra');
+  assert.ok(!output.includes('푸시 대상 검사 ' + published));
+  assert.deepEqual([...output.matchAll(/푸시 대상 검사 ([a-f0-9]+)/g)].map(m => m[1]), [middle, tip]);
+});
+
+test('푸시 대상 조회가 실패하거나 기존 원격 객체를 찾을 수 없으면 중단한다', t => {
+  const { git, pushHook, write } = repository(t);
+  git('commit', '-m', 'base');
+  const head = git('rev-parse', 'HEAD');
+  const prefix = 'HEAD ' + head + ' refs/heads/main ';
+  const unavailable = pushHook('../unavailable.git', prefix + '0'.repeat(head.length) + '\n');
+  assert.equal(unavailable.status, 1);
+  assert.match(unavailable.stderr, /참조 조회 실패/);
+  assert.doesNotMatch(unavailable.stderr, /unavailable/);
+  const missing = pushHook('../remote.git', prefix + 'a'.repeat(head.length) + '\n');
+  assert.equal(missing.status, 1);
+  write('.git/shallow', head + '\n');
+  const shallow = pushHook('../remote.git', prefix + '0'.repeat(head.length) + '\n');
+  assert.equal(shallow.status, 1);
+  assert.match(shallow.stderr, /전체 커밋 이력 필요/);
 });
