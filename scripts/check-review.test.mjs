@@ -12,16 +12,16 @@ function review(id, record) {
     submitted_at: '2026-12-13T01:00:00Z', body: JSON.stringify(record) };
 }
 
-function sample(overrides = {}) {
+function sample(overrides = {}, filename = 'scripts/check-docs.mjs') {
   const record = {
     base, sessionsVerified: true, authorAlias: 'one', reviewerAlias: 'two',
-    authorModel: 'A', reviewerModel: 'B', findings: '링크와 오탈자 확인', blockers: 0,
-    risk: 'wording-only', verdict: 'approve', ...overrides,
+    authorModel: 'A', reviewerModel: 'B', findings: '경계 조건과 테스트 확인', blockers: 0,
+    verdict: 'approve', ...overrides,
   };
   return {
     pr: { number: 9, user: { id: 1 }, state: 'open', draft: false, head: { sha: head }, base: { sha: base }, changed_files: 1 },
-    files: [{ filename: 'README.md', status: 'modified' }],
-    reviews: [review(2, record)],
+    files: [{ filename, status: 'modified' }],
+    reviews: [review(2, record), review(3, { base, verdict: 'approve-merge' })],
     workflow: { id: 1, path: '.github/workflows/harness.yml', head_sha: head, event: 'pull_request', status: 'completed', conclusion: 'success', pull_requests: [{ number: 9 }] },
     required: true,
   };
@@ -29,18 +29,54 @@ function sample(overrides = {}) {
 
 const blocked = input => assert.ok(evaluate(input, policy).length > 0);
 
-test('신뢰한 주체가 별도 세션을 확인한 문구 변경만 사용자 승인 없이 허용한다', () => {
+test('일반 문서 변경은 필수 CI 통과와 차단 리뷰 없음만 확인한다', () => {
+  const docs = sample({}, 'docs/intents/draft/001-job-collection.md');
+  docs.reviews = [];
+  docs.files.push({ filename: 'README.md', status: 'modified' }, { filename: 'docs/specs/role.md', status: 'added' });
+  docs.pr.changed_files = 3;
+  assert.deepEqual(evaluate(docs, policy), []);
+  assert.deepEqual(evaluate(docs), []);
+
+  docs.reviews.push({ user: { id: 7 }, state: 'CHANGES_REQUESTED' });
+  blocked(docs);
+});
+
+test('정책 문서 변경은 독립 리뷰 없이 사용자 검토 승인만 요구한다', () => {
+  for (const path of ['AGENTS.md', 'docs/harness.md', 'docs/QUALITY.md',
+    'docs/templates/intent.md', '.agents/skills/roleatlas-verify/SKILL.md', '.github/pull_request_template.md']) {
+    const input = sample({}, path);
+    input.reviews = [review(3, { base, verdict: 'approve-merge' })];
+    assert.deepEqual(evaluate(input, policy), []);
+    input.reviews = [];
+    blocked(input);
+    input.reviews = [review(3, { base: head, verdict: 'approve-merge' })];
+    blocked(input);
+    input.reviews = [review(1, { base, verdict: 'approve-merge' })];
+    blocked(input);
+  }
+
+  // Mixing general docs with policy doc escalates to policy-doc (user approval required).
+  const mixed = sample({}, 'README.md');
+  mixed.files.push({ filename: 'AGENTS.md', status: 'modified' });
+  mixed.pr.changed_files = 2;
+  mixed.reviews = [];
+  blocked(mixed);
+  mixed.reviews = [review(3, { base, verdict: 'approve-merge' })];
+  assert.deepEqual(evaluate(mixed, policy), []);
+});
+
+test('실행 코드 변경은 신뢰한 독립 리뷰어의 별도 세션 검토와 사용자 병합 승인을 모두 요구한다', () => {
   assert.deepEqual(evaluate(sample(), policy), []);
   assert.ok(evaluate(sample()).length);
-  const input = sample();
-  input.pr.body = '- [x] 승인';
-  input.reviews = [];
-  blocked(input);
+
   for (const patch of [{ user: { id: 1, type: 'User' } }, { user: { id: 99, type: 'User' } },
     { user: { id: 2, type: 'Bot' } }, { commit_id: base }, { body: 'approved' },
     { submitted_at: null }, { state: 'DISMISSED' }]) {
-    blocked({ ...input, reviews: [{ ...sample().reviews[0], ...patch }] });
+    const input = sample();
+    input.reviews[0] = { ...input.reviews[0], ...patch };
+    blocked(input);
   }
+
   const own = sample();
   own.pr.user.id = 2;
   blocked(own);
@@ -65,26 +101,32 @@ test('같은 세션과 원본 확인 누락, 같은 모델의 사유 누락, 오
   blocked(input);
 });
 
-test('하네스, 혼합, 미분류와 동작 변경은 최신 사용자 병합 승인을 요구한다', () => {
+test('하네스 코드, 혼합, 미분류와 코드 파일의 문서 이름 변경은 모두 실행 코드 기준을 적용한다', () => {
   const approval = review(3, { base, verdict: 'approve-merge' });
-  for (const path of ['AGENTS.md', 'scripts/check-docs.mjs', '.github/workflows/harness.yml',
-    '.agents/skills/roleatlas-verify/SKILL.md', 'docs/QUALITY.md', 'dependencies', 'src/main']) {
-    const input = sample();
+  for (const path of ['scripts/check-docs.mjs', '.github/workflows/harness.yml',
+    '.githooks/pre-push', 'dependencies', 'src/main', 'UNKNOWN.md']) {
+    const input = sample({}, 'README.md');
     input.files.push({ filename: path, status: 'modified' });
     input.pr.changed_files++;
     for (const other of [[], [review(3, { base, verdict: 'approve' })], [{ ...approval, commit_id: base }],
       [review(1, { base, verdict: 'approve-merge' })], [review(3, { base: head, verdict: 'approve-merge' })]]) {
-      blocked({ ...input, reviews: [...input.reviews, ...other] });
+      blocked({ ...input, reviews: [input.reviews[0], ...other] });
     }
-    input.reviews.push(approval);
     assert.deepEqual(evaluate(input, policy), []);
     input.reviews.shift();
     blocked(input);
   }
-  for (const risk of [null, 'feature', 'unknown']) blocked(sample({ risk }));
-  const renamed = sample();
-  renamed.files[0].status = 'renamed';
-  blocked(renamed);
+
+  // Renaming a code file to a general doc must still require full code review + user approval.
+  const renameBypass = sample({}, 'README.md');
+  renameBypass.files[0] = { filename: 'README.md', previous_filename: 'scripts/a.mjs', status: 'renamed' };
+  renameBypass.reviews = [review(3, { base, verdict: 'approve-merge' })];
+  blocked(renameBypass);
+
+  const missingPrev = sample({}, 'README.md');
+  missingPrev.files[0].status = 'renamed';
+  missingPrev.reviews = [review(3, { base, verdict: 'approve-merge' })];
+  blocked(missingPrev);
 });
 
 test('검사 누락, 실패, 실행 중, 다른 PR 또는 커밋과 일부 목록만 가져온 경우에는 보류한다', () => {
@@ -173,8 +215,8 @@ test('신뢰 리뷰어의 hold는 같은 계정이 제출한 최신 유효 승�
 });
 
 // The manual record is supplied privately, never read from the PR itself.
-function soloCase() {
-  const input = sample();
+function soloCase(filename = 'scripts/run-hook.mjs') {
+  const input = sample({}, filename);
   const owner = { id: 107051266, type: 'User' };
   const repo = { full_name: 'AtraFelis/RoleAtlas', owner };
   input.pr.user = owner;
@@ -195,25 +237,29 @@ function soloCase() {
   return { input, reviewRecord, approval, run };
 }
 
-test('1인 운영도 별도 세션의 같은 PR·기준·대상 검토가 필요하다', () => {
-  const { input, reviewRecord, run } = soloCase();
-  input.pr.body = JSON.stringify(reviewRecord);
-  assert.ok(checkPullRequest('9', run).length);
-  assert.deepEqual(checkPullRequest('9', run, { review: reviewRecord }), []);
-  for (const patch of [{ number: 8 }, { base: head }, { head: base }, { reviewerAlias: ' ONE ' },
-    { sessionsVerified: false }, { reviewerModel: 'A' }, { blockers: 1 }, { verdict: 'hold' }]) {
-    assert.ok(checkPullRequest('9', run, { review: { ...reviewRecord, ...patch } }).length);
-  }
+test('1인 운영에서 일반 문서는 별도 기록 없이, 정책 문서는 사용자 검토 승인만으로 통과한다', () => {
+  const docs = soloCase('README.md');
+  docs.input.pr.body = JSON.stringify(docs.reviewRecord);
+  assert.deepEqual(checkPullRequest('9', docs.run, {}), []);
+
+  const policyDoc = soloCase('AGENTS.md');
+  assert.ok(checkPullRequest('9', policyDoc.run, {}).length);
+  assert.deepEqual(checkPullRequest('9', policyDoc.run, { approval: policyDoc.approval }), []);
 });
 
-test('1인 운영의 고위험 변경에는 별도 사용자 병합 승인 근거가 필요하다', () => {
-  const { input, reviewRecord: review, approval, run } = soloCase();
-  input.files[0].filename = 'scripts/run-hook.mjs';
-  for (const patch of [{ number: 8 }, { base: head }, { head: base }, { verdict: 'start' }, { source: ' ' }]) {
-    assert.ok(checkPullRequest('9', run, { review, approval: { ...approval, ...patch } }).length);
+test('1인 운영의 실행 코드 변경에는 별도 세션 검토와 사용자 병합 승인 근거가 모두 필요하다', () => {
+  const { input, reviewRecord, approval, run } = soloCase();
+  input.pr.body = JSON.stringify({ review: reviewRecord, approval });
+  assert.ok(checkPullRequest('9', run).length);
+  assert.deepEqual(checkPullRequest('9', run, { review: reviewRecord, approval }), []);
+  for (const patch of [{ number: 8 }, { base: head }, { head: base }, { reviewerAlias: ' ONE ' },
+    { sessionsVerified: false }, { reviewerModel: 'A' }, { blockers: 1 }, { verdict: 'hold' }]) {
+    assert.ok(checkPullRequest('9', run, { review: { ...reviewRecord, ...patch }, approval }).length);
   }
-  assert.ok(checkPullRequest('9', run, { review }).length);
-  assert.deepEqual(checkPullRequest('9', run, { review, approval }), []);
+  for (const patch of [{ number: 8 }, { base: head }, { head: base }, { verdict: 'start' }, { source: ' ' }]) {
+    assert.ok(checkPullRequest('9', run, { review: reviewRecord, approval: { ...approval, ...patch } }).length);
+  }
+  assert.ok(checkPullRequest('9', run, { review: reviewRecord }).length);
   assert.ok(checkPullRequest('9', run, { approval }).length);
 });
 
