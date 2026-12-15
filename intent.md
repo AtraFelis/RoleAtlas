@@ -1,6 +1,6 @@
 # RoleAtlas 제품 방향
 
-**현재 단계는 기획이다.** [개별 아이디어와 논의 상태](docs/intents/README.md)는 따로 관리한다. 첫 버전의 범위와 우선순위는 아직 정하지 않았다.
+**현재 단계는 MVP 기획 확정(기능 명세 작성 전)이다.** [개별 아이디어와 논의 상태](docs/intents/README.md)에서 채택·보류 항목을 관리하며, 기능 명세는 아직 작성하지 않았다.
 
 ## 해결하고 싶은 문제
 
@@ -9,6 +9,35 @@
 ## 기대하는 변화
 
 지원자가 관심 직무에서 기업이 자주 요구하는 기술과 역량을 파악하고, 무엇부터 준비할지 스스로 정할 수 있으면 좋겠다. 필요하면 실제 공고에서 요구 수준과 맥락까지 확인할 수 있어야 한다.
+
+## 확정된 MVP 방향 (2026-12-15)
+
+- **대상과 공개 범위**: 본인을 포함한 IT/개발 신입·인턴 취준생을 대상으로 하는 외부 공개 웹 서비스로 만든다.
+- **대상 직군**: IT/개발 기술 직군 전반(신입·인턴)을 다룬다. 비개발·일반 직군은 추후 확장한다.
+- **첫 방문 핵심 흐름**: 로그인 없이 관심 IT 직무를 선택하면 자주 요구되는 기술·역량 순위(필수·우대 구분 및 비율)를 보고, 특정 기술을 클릭해 실제 기업 공고 원문 문장과 링크를 근거로 확인한다.
+- **공고 데이터·운영 제약**: 공식 API 및 이용이 허용된 소스에서 주기적 배치로 자동 수집·갱신하며, 사실(원문 근거)과 해석(AI 추출·분류·집계)을 구분한다. 호스팅·DB·LLM API는 최대한 무료 수준 안에서 1인이 운영할 수 있게 설계하고 초기 MVP에는 회원가입·로그인을 두지 않는다.
+
+### MVP 채택 기획 (9개)
+
+- [INT-001 · 채용 공고 수집 및 갱신](docs/intents/accepted/001-job-collection.md)
+- [INT-002 · AI 기반 공고 정보 추출](docs/intents/accepted/002-job-extraction.md)
+- [INT-003 · 유사 직무 자동 분류](docs/intents/accepted/003-role-clustering.md)
+- [INT-004 · 직무별 요구 빈도 및 비율 집계](docs/intents/accepted/004-demand-analysis.md)
+- [INT-005 · 직무별 대시보드](docs/intents/accepted/005-dashboard.md)
+- [INT-006 · 기술 스택 정규화](docs/intents/accepted/006-skill-normalization.md)
+- [INT-007 · 필수·우대 요건 구분](docs/intents/accepted/007-requirement-types.md)
+- [INT-008 · 중복 공고 제거](docs/intents/accepted/008-job-deduplication.md)
+- [INT-010 · 통계 근거 조회](docs/intents/accepted/010-demand-evidence.md)
+
+### MVP 제외 · 추후 확장 (7개)
+
+- [INT-009 · 공고 필터링](docs/intents/draft/009-job-filters.md)
+- [INT-011 · 기술 수요 추이](docs/intents/draft/011-demand-trends.md)
+- [INT-012 · 기술 스택 연관 분석](docs/intents/draft/012-skill-associations.md)
+- [INT-013 · 직무 간 비교](docs/intents/draft/013-role-comparison.md)
+- [INT-014 · 개인 역량 분석](docs/intents/draft/014-personal-skill-gap.md) — 보유 기술 체크 기반 갭 분석, 추후 로그인 도입 시 함께 추가한다.
+- [INT-015 · 기업별 역량 분석](docs/intents/draft/015-company-analysis.md)
+- [INT-016 · 신규 직무 감지](docs/intents/draft/016-emerging-roles.md)
 
 ## 성공을 판단할 기준
 
@@ -19,11 +48,8 @@
 
 ## 제품 전반에서 고려할 제약
 
-이용이 허용된 공고를 바탕으로 분석하고, 공고에서 확인한 사실과 해석을 구분한다. 수집 범위와 표본에 따라 통계의 의미가 달라질 수 있다.
+공식 API 등 이용이 허용된 공고를 바탕으로 분석하고, 공고에서 확인한 사실(원문 근거)과 해석(AI 추출·분류·집계)을 구분한다. 수집 범위와 표본에 따라 통계의 의미가 달라질 수 있다. 초기 MVP는 회원가입·로그인 없이 동작하며 1인이 무료 수준 안에서 운영할 수 있어야 한다.
 
-## 먼저 논의할 질문
+## 다음 단계
 
-- 지원자가 처음 방문했을 때 어떤 질문에 답할 수 있어야 할까? 그 답이 실제로 준비 순서를 정하는 데 도움이 됐는지 어떻게 알 수 있을까?
-- 그 경험에 꼭 필요한 기능은 무엇이고, 나중에 검토해도 되는 기능은 무엇일까?
-
-기능별 제약과 질문은 [개별 기획](docs/intents/README.md)에 남긴다. 사용자가 범위를 정하고 명세 작성을 요청한 항목은 [기능 명세](docs/specs/README.md)에서 확인한다.
+기능별 제약과 세부 결정은 [개별 기획](docs/intents/README.md#채택)에 기록되어 있다. 아직 기능 명세 작성 전 단계이며, 명세 작성을 요청받으면 채택한 기획을 연결해 [기능 명세](docs/specs/README.md)에 구체화한다.
