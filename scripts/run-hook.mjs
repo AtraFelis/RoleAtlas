@@ -66,7 +66,23 @@ function check(commit, runTests = false) {
   }
 }
 
-function changedFiles(tip, old) {
+function remoteBaselineCommits(remoteName, remoteUrl) {
+  if (!remoteName || !remoteUrl) return null;
+  const remotes = git('remote').split(/\r?\n/).filter(Boolean);
+  if (!remotes.includes(remoteName)) return null;
+  const fetchUrls = git('remote', 'get-url', '--all', '--', remoteName).split(/\r?\n/).filter(Boolean);
+  const pushUrls = git('remote', 'get-url', '--push', '--all', '--', remoteName).split(/\r?\n/).filter(Boolean);
+  if (!fetchUrls.length || fetchUrls.length !== pushUrls.length ||
+      !fetchUrls.every((url, index) => url === pushUrls[index]) ||
+      !pushUrls.includes(remoteUrl)) {
+    return null;
+  }
+  const refs = git('for-each-ref', '--format=%(objecttype) %(objectname)', 'refs/remotes/' + remoteName);
+  const commits = refs.split(/\r?\n/).filter(line => line.startsWith('commit ')).map(line => line.slice(7));
+  return commits.length ? commits : null;
+}
+
+function changedFiles(tip, old, remoteName, remoteUrl) {
   if (git('rev-parse', '--is-shallow-repository').trim() === 'true') return null;
   if (!/^0+$/.test(old)) {
     try {
@@ -78,15 +94,18 @@ function changedFiles(tip, old) {
     const output = git('diff', '-z', '--no-renames', '--name-only', old, tip);
     return output.split('\0').filter(Boolean);
   }
-  if (!git('for-each-ref', '--format=%(objectname)', 'refs/remotes').trim()) return null;
-  const newCommits = git('rev-list', tip, '--not', '--remotes').split(/\r?\n/).filter(Boolean);
+  const baseline = remoteBaselineCommits(remoteName, remoteUrl);
+  if (!baseline) return null;
+  const newCommits = runGit(['rev-list', '--stdin'], {
+    input: [tip, ...baseline.map(sha => '^' + sha)].join('\n') + '\n',
+  }).split(/\r?\n/).filter(Boolean);
   if (!newCommits.length) return [];
   const output = runGit(['diff-tree', '-z', '--no-commit-id', '--no-renames', '--name-only', '-r', '-m', '--root', '--stdin'],
     { input: newCommits.join('\n') + '\n' });
   return [...new Set(output.split('\0').filter(Boolean))];
 }
 
-function pushedTargets(input) {
+function pushedTargets(input, remoteName, remoteUrl) {
   const targets = new Map();
   for (const line of input.split(/\r?\n/).filter(Boolean)) {
     const [, sha, , old] = line.split(' ');
@@ -95,7 +114,7 @@ function pushedTargets(input) {
     }
     if (/^0+$/.test(sha)) continue;
     const tip = git('rev-parse', '--verify', sha + '^{commit}').trim();
-    const files = changedFiles(tip, old);
+    const files = changedFiles(tip, old, remoteName, remoteUrl);
     const runTests = files === null ? true : (files.length > 0 && needsTests(files));
     targets.set(tip, Boolean(targets.get(tip)) || runTests);
   }
@@ -105,7 +124,7 @@ function pushedTargets(input) {
 try {
   if (process.argv[2] === 'pre-commit') check();
   else if (process.argv[2] === 'pre-push') {
-    for (const [sha, runTests] of pushedTargets(readFileSync(0, 'utf8'))) {
+    for (const [sha, runTests] of pushedTargets(readFileSync(0, 'utf8'), process.argv[3], process.argv[4])) {
       console.log('푸시 대상 검사 ' + sha);
       check(sha, runTests);
     }

@@ -42,8 +42,8 @@ function repository(t) {
   write('scripts/example.test.mjs', "import {existsSync, writeFileSync} from 'node:fs'; if (process.env.TEST_MARKER) writeFileSync(process.env.TEST_MARKER, 'ran'); if (existsSync('bad-test') || process.env.GIT_DIR) throw Error('test failed');");
   write('README.md', 'ok');
   git('add', '.');
-  function pushHook(url, input) {
-    const result = spawnSync(process.execPath, ['scripts/run-hook.mjs', 'pre-push', url],
+  function pushHook(url, input, remoteName = 'origin') {
+    const result = spawnSync(process.execPath, ['scripts/run-hook.mjs', 'pre-push', remoteName, url],
       { cwd, env, input, encoding: 'utf8' });
     assert.ifError(result.error);
     return result;
@@ -156,6 +156,49 @@ test('코드 변경이나 혼합 변경, 코드 파일의 문서 이름 변경�
   env.TEST_MARKER = marker;
   git('push', 'origin', 'rename-bypass');
   assert.equal(existsSync(marker), true);
+});
+
+test('다른 원격·직접 URL 푸시와 fetch·push URL 분리에서는 안전하게 전체 테스트를 실행한다', t => {
+  const { root, env, git, reject, configure, write } = repository(t);
+  git('commit', '-m', 'base');
+  git('init', '-q', '--bare', '../mirror.git');
+  git('remote', 'add', 'mirror', '../mirror.git');
+  git('push', 'mirror', 'main');
+  git('fetch', 'mirror');
+
+  // Code commit is pushed to origin (so refs/remotes/origin/main includes it), while mirror lacks it.
+  write('bad-test', 'invalid');
+  git('add', 'bad-test');
+  git('commit', '-m', 'code on origin only');
+  git('push', 'origin', 'main');
+  git('fetch', 'origin');
+
+  configure('install');
+  // New branch to mirror has refs/remotes/origin/main ahead of mirror, so mirror must NOT skip tests.
+  assert.match(reject('push', 'mirror', 'main:feature'), /test failed/);
+  assert.equal(git('ls-remote', 'mirror', 'refs/heads/feature'), '');
+
+  // Clean commit, then test direct URL push and split fetch/push URLs both fail closed and run tests.
+  git('rm', 'bad-test');
+  git('commit', '-m', 'clean');
+  git('push', 'origin', 'main');
+  git('fetch', 'origin');
+
+  git('init', '-q', '--bare', '../direct.git');
+  const directMarker = join(root, 'direct-ran');
+  env.TEST_MARKER = directMarker;
+  git('push', '../direct.git', 'main');
+  assert.equal(existsSync(directMarker), true);
+
+  git('init', '-q', '--bare', '../fetch.git');
+  git('push', '../fetch.git', 'main');
+  git('remote', 'set-url', 'origin', '../fetch.git');
+  git('remote', 'set-url', '--push', 'origin', '../remote.git');
+  git('fetch', 'origin');
+  const splitMarker = join(root, 'split-ran');
+  env.TEST_MARKER = splitMarker;
+  git('push', 'origin', 'main:split-branch');
+  assert.equal(existsSync(splitMarker), true);
 });
 
 test('첫 푸시처럼 원격 추적 기준이 없으면 안전하게 전체 테스트를 실행한다', t => {

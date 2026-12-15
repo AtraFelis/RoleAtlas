@@ -30,4 +30,4 @@ if [ -z "$NODE" ]; then
   echo "Git 훅 오류: node를 찾을 수 없습니다. PATH 또는 nvm 설정을 확인하세요." >&2
   exit 1
 fi
-exec "$NODE" scripts/run-hook.mjs pre-push "$2"
+exec "$NODE" scripts/run-hook.mjs pre-push "$1" "$2"

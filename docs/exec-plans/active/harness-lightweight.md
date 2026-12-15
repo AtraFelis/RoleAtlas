@@ -16,7 +16,8 @@
 
 | 날짜 | 완료한 작업 | 검증 명령과 실제 결과 |
 | --- | --- | --- |
-| 2026-12-15 | `agy/harness-lightweight` 분기, `change-scope`, 훅, `check-review`, 정책 문서·스킬·PR 양식 수정 및 로컬 검증 완료 | `check-docs.mjs` 통과(Markdown 50개), `node --test` 48건 통과, 비대화형 `PATH` `.githooks/pre-commit` 통과 |
+| 2026-12-15 | `agy/harness-lightweight` 분기, `change-scope`, 훅, `check-review`, 정책 문서·스킬·PR 양식 수정 완료 (`5a144d4`, PR #5) | `check-docs.mjs` 통과(50개), `node --test` 48건 통과, 비대화형 `PATH` `.githooks/pre-commit` 통과, GitHub Actions 통과 |
+| 2026-12-15 | Codex 독립 리뷰(`agent-89`, GPT-6) 지적 반영: 새 참조 푸시 시 `--not --remotes` 대신 대상 원격(`$1`/`$2`)과 `refs/remotes/<원격>/*` 일치 여부만 신뢰하고 불일치 시 전체 테스트로 폴백, `docs/QUALITY.md` 로컬 훅 설명 동기화 | 수정 후 로컬 전체 테스트·문서 검사 및 재푸시 CI 검증 예정 |
 
 ## 검증 기록
 
@@ -24,7 +25,7 @@
 | --- | --- |
 | 로컬 문서 및 전체 테스트 | `check-docs.mjs` 통과(50개), `node --test scripts/*.test.mjs` 48건 통과 (2026-12-15) |
 | 비대화형 WSL 셸 훅 동작 | `PATH="/usr/local/bin:/usr/bin:/bin" .githooks/pre-commit` 정상 실행 및 통과 |
-| 원격 CI 및 별도 Codex 세션 독립 리뷰 | PR 생성 후 진행 예정 |
+| 원격 CI 및 별도 Codex 세션 독립 리뷰 | `5a144d4` PR #5 CI 통과; Codex 독립 리뷰 차단 1건(대상 원격 기준 분리) 수정 후 재검토 진행 예정 |
 
 ## 다음 작업자에게
 
