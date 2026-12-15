@@ -12,24 +12,9 @@
 
 ## 논의 중
 
-### 어떤 공고를 같은 직무로 볼 수 있을까?
-
-- [INT-001 · 채용 공고 수집 및 갱신](draft/001-job-collection.md)
-- [INT-002 · AI 기반 공고 정보 추출](draft/002-job-extraction.md)
-- [INT-003 · 유사 직무 자동 분류](draft/003-role-clustering.md)
-- [INT-008 · 중복 공고 제거](draft/008-job-deduplication.md)
-
-### 기술과 역량의 요구 빈도를 어떻게 비교할까?
-
-- [INT-006 · 기술 스택 정규화](draft/006-skill-normalization.md)
-- [INT-007 · 필수·우대 요건 구분](draft/007-requirement-types.md)
-- [INT-004 · 직무별 요구 빈도 및 비율 집계](draft/004-demand-analysis.md)
-
 ### 지원자가 자신에게 맞는 공고와 근거를 어떻게 찾을까?
 
-- [INT-005 · 직무별 대시보드](draft/005-dashboard.md)
 - [INT-009 · 공고 필터링](draft/009-job-filters.md)
-- [INT-010 · 통계 근거 조회](draft/010-demand-evidence.md)
 
 ### 무엇을 더 공부할지 어떻게 판단할까?
 
@@ -45,7 +30,17 @@
 
 ## 채택
 
-아직 채택한 기획이 없다. [채택 기록 기준](accepted/README.md)
+[채택 기록 기준](accepted/README.md)
+
+- [INT-001 · 채용 공고 수집 및 갱신](accepted/001-job-collection.md)
+- [INT-002 · AI 기반 공고 정보 추출](accepted/002-job-extraction.md)
+- [INT-003 · 유사 직무 자동 분류](accepted/003-role-clustering.md)
+- [INT-004 · 직무별 요구 빈도 및 비율 집계](accepted/004-demand-analysis.md)
+- [INT-005 · 직무별 대시보드](accepted/005-dashboard.md)
+- [INT-006 · 기술 스택 정규화](accepted/006-skill-normalization.md)
+- [INT-007 · 필수·우대 요건 구분](accepted/007-requirement-types.md)
+- [INT-008 · 중복 공고 제거](accepted/008-job-deduplication.md)
+- [INT-010 · 통계 근거 조회](accepted/010-demand-evidence.md)
 
 ## 기각
 
