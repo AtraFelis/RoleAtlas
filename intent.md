@@ -52,4 +52,4 @@
 
 ## 다음 단계
 
-기능별 제약과 세부 결정은 [개별 기획](docs/intents/README.md#채택)에 기록되어 있다. 아직 기능 명세 작성 전 단계이며, 명세 작성을 요청받으면 채택한 기획을 연결해 [기능 명세](docs/specs/README.md)에 구체화한다.
+채택한 기획 9건의 세부 동작과 확인 기준은 [기능 명세](docs/specs/README.md)에 정리되어 있다. 다음 단계는 공고 출처와 무료 기술 스택 대안을 [기술 결정 기록](docs/decisions/README.md)에서 검토·확정한 뒤 [기술 설계](docs/design-docs/README.md)로 이어 가는 것이다.
