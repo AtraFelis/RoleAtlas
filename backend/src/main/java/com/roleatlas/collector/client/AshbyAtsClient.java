@@ -41,7 +41,7 @@ public class AshbyAtsClient implements AtsClient {
                 .body(AshbyBoardResponse.class);
 
         if (response == null || response.jobs() == null) {
-            return List.of();
+            throw new IllegalStateException("Malformed Ashby response for board " + boardToken + ": missing jobs array");
         }
 
         return response.jobs().stream()

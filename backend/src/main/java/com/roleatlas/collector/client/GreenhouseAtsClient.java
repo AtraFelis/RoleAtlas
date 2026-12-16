@@ -41,7 +41,7 @@ public class GreenhouseAtsClient implements AtsClient {
                 .body(GreenhouseBoardResponse.class);
 
         if (response == null || response.jobs() == null) {
-            return List.of();
+            throw new IllegalStateException("Malformed Greenhouse response for board " + boardToken + ": missing jobs array");
         }
 
         return response.jobs().stream()

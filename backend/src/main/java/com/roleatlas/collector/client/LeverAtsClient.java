@@ -46,7 +46,10 @@ public class LeverAtsClient implements AtsClient {
                 .retrieve()
                 .body(LeverPosting[].class);
 
-        if (postings == null || postings.length == 0) {
+        if (postings == null) {
+            throw new IllegalStateException("Malformed Lever response for board " + boardToken + ": null postings array");
+        }
+        if (postings.length == 0) {
             return List.of();
         }
 

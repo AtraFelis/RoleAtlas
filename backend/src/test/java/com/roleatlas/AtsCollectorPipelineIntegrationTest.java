@@ -535,6 +535,54 @@ class AtsCollectorPipelineIntegrationTest extends PostgresIntegrationTestBase {
     }
 
     @Test
+    void unchangedPendingPostingKeepsBodyInMemoryAndMalformedFeedDoesNotCloseJobs() {
+        Instant now = Instant.now();
+        atsCompanySourceRepository.save(
+                new AtsCompanySource(AtsType.GREENHOUSE, "resume-gh", "Resume Corp", CompanyType.PRIVATE_PUBLIC_ATS, false, true, now)
+        );
+
+        String validPayload = """
+                {
+                  "jobs": [
+                    {
+                      "id": 888,
+                      "title": "Backend Engineer",
+                      "absolute_url": "https://boards.greenhouse.io/resume-gh/jobs/888",
+                      "location": {"name": "Seoul, South Korea"},
+                      "departments": [{"name": "Core"}],
+                      "content": "<p>주요 업무: Java 21 및 Spring Boot 기반 주문 API 서버 개발과 PostgreSQL 운영을 담당합니다.</p>"
+                    }
+                  ]
+                }
+                """;
+        ROUTES.put("/v1/boards/resume-gh/jobs", MockResponse.ok(validPayload));
+
+        CollectionRunResult firstRun = atsCollectorService.collectAllEnabledBoards();
+        JobPosting posting = jobPostingRepository.findAll().getFirst();
+        assertThat(posting.getExtractionStatus()).isEqualTo(ExtractionStatus.PENDING);
+        assertThat(firstRun.inMemoryMaskedBodiesByPostingId()).containsKey(posting.getId());
+
+        // Second run with identical content while still PENDING -> body must STILL be included for Phase 2 resume
+        CollectionRunResult secondRun = atsCollectorService.collectAllEnabledBoards();
+        assertThat(secondRun.updatedCount()).isEqualTo(1);
+        assertThat(secondRun.inMemoryMaskedBodiesByPostingId())
+                .containsKey(posting.getId())
+                .extractingByKey(posting.getId())
+                .asString()
+                .contains("Java 21");
+
+        // Third run returns HTTP 200 with malformed payload missing "jobs" -> treated as board failure, job stays OPEN
+        ROUTES.put("/v1/boards/resume-gh/jobs", MockResponse.ok("{}"));
+        CollectionRunResult thirdRun = atsCollectorService.collectAllEnabledBoards();
+        assertThat(thirdRun.failedBoards()).isEqualTo(1);
+        assertThat(thirdRun.closedCount()).isZero();
+
+        JobPosting afterMalformed = jobPostingRepository.findById(posting.getId()).orElseThrow();
+        assertThat(afterMalformed.getStatus()).isEqualTo(PostingStatus.OPEN);
+        assertThat(afterMalformed.getClosedAt()).isNull();
+    }
+
+    @Test
     void batchOrchestratorRecordsBatchRunAndRespectsPostgresAdvisoryLock() throws Exception {
         Instant now = Instant.now();
         atsCompanySourceRepository.save(

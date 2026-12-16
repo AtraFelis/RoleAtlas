@@ -75,7 +75,7 @@ public class BatchOrchestrator {
                     );
                     return Optional.of(run);
                 } catch (Exception ex) {
-                    run.markFailed(0, ex.getMessage(), clock.instant());
+                    run.markFailed(0, sanitizeFailureReason(ex), clock.instant());
                     batchRunRepository.save(run);
                     log.error("Batch run {} failed: {}", run.getId(), ex.getMessage(), ex);
                     throw ex;
@@ -102,7 +102,20 @@ public class BatchOrchestrator {
             ps.setLong(1, lockKey);
             ps.execute();
         } catch (SQLException ex) {
-            log.warn("Failed to release PostgreSQL advisory lock {}: {}", lockKey, ex.getMessage());
+            log.warn("Failed to release PostgreSQL advisory lock {}; aborting pooled connection: {}",
+                    lockKey, ex.getMessage());
+            try {
+                connection.abort(Runnable::run);
+            } catch (SQLException abortEx) {
+                log.warn("Failed to abort connection after advisory lock unlock error: {}", abortEx.getMessage());
+            }
         }
+    }
+
+    private String sanitizeFailureReason(Exception ex) {
+        String type = ex.getClass().getSimpleName();
+        String message = ex.getMessage() == null ? "" : ex.getMessage().replaceAll("\\s+", " ").trim();
+        String combined = message.isEmpty() ? type : type + ": " + message;
+        return combined.length() <= 500 ? combined : combined.substring(0, 500);
     }
 }

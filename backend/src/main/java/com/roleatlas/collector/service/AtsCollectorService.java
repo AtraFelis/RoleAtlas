@@ -4,6 +4,7 @@ import com.roleatlas.collector.client.AtsClient;
 import com.roleatlas.collector.client.FetchedAtsJob;
 import com.roleatlas.collector.config.CollectorProperties;
 import com.roleatlas.common.AtsType;
+import com.roleatlas.common.ExtractionStatus;
 import com.roleatlas.common.JobDomain;
 import com.roleatlas.common.SeniorityLevel;
 import com.roleatlas.common.TextHashUtils;
@@ -117,6 +118,7 @@ public class AtsCollectorService {
             totalRawFetched += fetchedJobs.size();
             Instant boardNow = clock.instant();
             Set<String> seenExternalIds = new HashSet<>();
+            boolean boardHadJobErrors = false;
 
             for (FetchedAtsJob rawJob : fetchedJobs) {
                 if (rawJob.externalJobId() == null || rawJob.externalJobId().isBlank()) {
@@ -127,58 +129,77 @@ public class AtsCollectorService {
                 // so a still-live listing that fails body/location filters is not falsely closed.
                 seenExternalIds.add(externalJobId);
 
-                String cleanedBody = htmlTextCleaner.clean(rawJob.rawBody(), rawJob.htmlBody());
-                if (!metadataClassifier.hasUsableTextBody(cleanedBody)) {
-                    continue;
-                }
-                if (!metadataClassifier.isKoreaPosting(rawJob, cleanedBody)) {
-                    continue;
-                }
+                try {
+                    String cleanedBody = htmlTextCleaner.clean(rawJob.rawBody(), rawJob.htmlBody());
+                    if (!metadataClassifier.hasUsableTextBody(cleanedBody)) {
+                        continue;
+                    }
+                    if (!metadataClassifier.isKoreaPosting(rawJob, cleanedBody)) {
+                        continue;
+                    }
+                    if (rawJob.sourceUrl().isBlank()) {
+                        log.warn("Skipping job {}:{} with blank source URL on board {}",
+                                source.getAtsType(), externalJobId, source.getBoardToken());
+                        continue;
+                    }
 
-                String maskedBody = piiMaskingService.mask(cleanedBody);
-                JobDomain domain = metadataClassifier.classifyJobDomain(rawJob.title(), rawJob.department());
-                SeniorityLevel seniority = metadataClassifier.classifySeniority(rawJob.title(), maskedBody);
-                String responsibilitiesFp = fingerprintService.buildFingerprint(maskedBody);
-                String contentHash = TextHashUtils.sha256Hex(rawJob.title() + "\n" + maskedBody);
-                String locationJoined = String.join(", ", rawJob.locations());
-                if (locationJoined.length() > 500) {
-                    locationJoined = locationJoined.substring(0, 500);
-                }
+                    String maskedBody = piiMaskingService.mask(cleanedBody);
+                    JobDomain domain = metadataClassifier.classifyJobDomain(rawJob.title(), rawJob.department());
+                    SeniorityLevel seniority = metadataClassifier.classifySeniority(rawJob.title(), maskedBody);
+                    String responsibilitiesFp = fingerprintService.buildFingerprint(maskedBody);
+                    String contentHash = TextHashUtils.sha256Hex(rawJob.title() + "\n" + maskedBody);
+                    String locationJoined = String.join(", ", rawJob.locations());
+                    if (locationJoined.length() > 500) {
+                        locationJoined = locationJoined.substring(0, 500);
+                    }
 
-                CollectedJobCandidate candidate = new CollectedJobCandidate(
-                        source.getAtsType(),
-                        source.getBoardToken(),
-                        externalJobId,
-                        rawJob.sourceUrl(),
-                        source.getCompanyName(),
-                        source.getCompanyType(),
-                        truncate(rawJob.title(), 500),
-                        truncate(rawJob.department(), 300),
-                        locationJoined.isBlank() ? null : locationJoined,
-                        domain,
-                        seniority,
-                        responsibilitiesFp,
-                        contentHash,
-                        rawJob.publishedAt()
-                );
+                    CollectedJobCandidate candidate = new CollectedJobCandidate(
+                            source.getAtsType(),
+                            source.getBoardToken(),
+                            externalJobId,
+                            truncate(rawJob.sourceUrl(), 1000),
+                            source.getCompanyName(),
+                            source.getCompanyType(),
+                            truncate(rawJob.title(), 500),
+                            truncate(rawJob.department(), 300),
+                            locationJoined.isBlank() ? null : locationJoined,
+                            domain,
+                            seniority,
+                            responsibilitiesFp,
+                            contentHash,
+                            rawJob.publishedAt()
+                    );
 
-                DedupOutcome outcome = deduplicationService.upsertCollectedJob(candidate, boardNow);
-                koreaStored++;
+                    DedupOutcome outcome = deduplicationService.upsertCollectedJob(candidate, boardNow);
+                    koreaStored++;
 
-                switch (outcome.action()) {
-                    case CREATED -> createdCount++;
-                    case MERGED_DUPLICATE -> mergedCount++;
-                    case UPDATED_EXISTING_SOURCE -> updatedCount++;
-                }
+                    switch (outcome.action()) {
+                        case CREATED -> createdCount++;
+                        case MERGED_DUPLICATE -> mergedCount++;
+                        case UPDATED_EXISTING_SOURCE -> updatedCount++;
+                    }
 
-                // Keep masked body strictly in memory for downstream Phase 2 extraction; never persisted to DB.
-                if (outcome.needsExtraction()) {
-                    inMemoryBodies.put(outcome.posting().getId(), maskedBody);
+                    // Keep masked body strictly in memory for downstream Phase 2 extraction; never persisted to DB.
+                    // Include unchanged PENDING postings so next-day / rate-limit resume has the freshly fetched body.
+                    if (outcome.needsExtraction()) {
+                        inMemoryBodies.put(outcome.posting().getId(), maskedBody);
+                    } else if (outcome.posting().getExtractionStatus() == ExtractionStatus.PENDING) {
+                        inMemoryBodies.putIfAbsent(outcome.posting().getId(), maskedBody);
+                    }
+                } catch (Exception ex) {
+                    boardHadJobErrors = true;
+                    log.warn("Failed processing job {}:{} on board {}: {}",
+                            source.getAtsType(), externalJobId, source.getBoardToken(), ex.getMessage());
                 }
             }
 
-            int boardClosed = reconcileClosedJobsAndMarkFetched(source, seenExternalIds, boardNow);
-            closedCount += boardClosed;
+            if (boardHadJobErrors) {
+                log.warn("Skipping closure reconciliation for board {}:{} due to per-job processing errors.",
+                        source.getAtsType(), source.getBoardToken());
+            } else {
+                int boardClosed = reconcileClosedJobsAndMarkFetched(source, seenExternalIds, boardNow);
+                closedCount += boardClosed;
+            }
 
             if (i < enabledSources.size() - 1 && collectorProperties.requestDelayMs() > 0) {
                 sleepQuietly(collectorProperties.requestDelayMs());
