@@ -1,6 +1,9 @@
 # Stitch 작업 파일 (공유 시안은 design/에 보관)
 /.stitch/
 
+# Visual Explainer 로컬 시각화 파일
+/.visual-explainer/
+
 # 로컬 인증 정보와 환경 변수
 /.aws/
 /.codex/auth.json
