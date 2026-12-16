@@ -290,19 +290,26 @@ test('1인 운영에서 계정·저장소·CI·리뷰 차단 조건을 우회할
   input.pr.user = { id: 7, type: 'User' }; denied();
 });
 
-test('소규모 일반 실행 코드는 하네스·CI 제외와 파일·줄 수 상한을 충족할 때만 사용자 선택으로 독립 리뷰를 면제한다', () => {
+test('소규모 일반 실행 코드는 하네스·CI·보안 경로 제외와 파일·줄 수 상한 및 비보안 확인을 충족할 때만 사용자 선택으로 독립 리뷰를 면제한다', () => {
   const small = soloCase('.gitignore');
   small.input.files = [{ filename: '.gitignore', status: 'modified', additions: 3, deletions: 0, changes: 3 }];
-  const waivedApproval = { ...small.approval, skipIndependentReview: true, skipReason: '사용자 직접 검토 후 단독 승인' };
+  const waivedApproval = {
+    ...small.approval,
+    skipIndependentReview: true,
+    securitySensitive: false,
+    skipReason: '사용자 직접 검토 후 단독 승인',
+  };
   assert.equal(isSmallCodeWaivable(small.input.files), true);
   assert.deepEqual(checkPullRequest('9', small.run, { approval: waivedApproval }), []);
 
   // Multi-account mode also honors valid small-code waiver from trusted user, while blocking invalid waivers.
   const multi = sample({}, '.gitignore');
   multi.files = [{ filename: '.gitignore', status: 'modified', additions: 3, deletions: 0, changes: 3 }];
-  multi.reviews = [review(3, { base, verdict: 'approve-merge', skipIndependentReview: true, skipReason: '직접 검토 완료' })];
+  multi.reviews = [review(3, { base, verdict: 'approve-merge', skipIndependentReview: true, securitySensitive: false, skipReason: '직접 검토 완료' })];
   assert.deepEqual(evaluate(multi, policy), []);
-  multi.reviews = [review(3, { base, verdict: 'approve-merge', skipIndependentReview: true, skipReason: ' ' })];
+  multi.reviews = [review(3, { base, verdict: 'approve-merge', skipIndependentReview: true, securitySensitive: false, skipReason: ' ' })];
+  blocked(multi);
+  multi.reviews = [review(3, { base, verdict: 'approve-merge', skipIndependentReview: true, securitySensitive: true, skipReason: '직접 검토 완료' })];
   blocked(multi);
 
   // Boundary: 2 files and 30 changed lines pass.
@@ -325,20 +332,27 @@ test('소규모 일반 실행 코드는 하네스·CI 제외와 파일·줄 수 
   small.input.pr.changed_files = 3;
   assert.ok(checkPullRequest('9', small.run, { approval: waivedApproval }).length);
 
-  // Harness scripts, hooks, CI, and renames from protected paths are never waivable even at 1 line.
+  // Harness scripts, hooks, CI, security/auth/secrets paths, and renames from protected paths are never waivable even at 1 line.
   small.input.pr.changed_files = 1;
   for (const file of [
     { filename: 'scripts/check-review.mjs', status: 'modified', additions: 1, deletions: 0, changes: 1 },
     { filename: '.githooks/pre-commit', status: 'modified', additions: 1, deletions: 0, changes: 1 },
     { filename: '.github/workflows/harness.yml', status: 'modified', additions: 1, deletions: 0, changes: 1 },
     { filename: 'README.md', previous_filename: 'scripts/check-docs.mjs', status: 'renamed', additions: 1, deletions: 0, changes: 1 },
+    { filename: 'backend/src/main/java/auth/AuthHandler.java', status: 'modified', additions: 1, deletions: 0, changes: 1 },
+    { filename: 'backend/SecurityConfig.java', status: 'modified', additions: 1, deletions: 0, changes: 1 },
+    { filename: 'backend/JwtFilter.java', status: 'modified', additions: 1, deletions: 0, changes: 1 },
+    { filename: 'config/secrets.yml', status: 'modified', additions: 1, deletions: 0, changes: 1 },
+    { filename: '.env.example', status: 'modified', additions: 1, deletions: 0, changes: 1 },
+    { filename: 'certs/server.pem', status: 'modified', additions: 1, deletions: 0, changes: 1 },
+    { filename: 'backend/App.java', previous_filename: 'backend/AuthHandler.java', status: 'renamed', additions: 1, deletions: 0, changes: 1 },
   ]) {
     small.input.files = [file];
     assert.equal(isSmallCodeWaivable(small.input.files), false);
     assert.ok(checkPullRequest('9', small.run, { approval: waivedApproval }).length);
   }
 
-  // Binary 0-line changes, missing line counts, mismatched changes, blank reason, or CI/hold failures are blocked.
+  // Binary 0-line changes, missing line counts, mismatched changes, blank reason, missing/true securitySensitive, or CI failures are blocked.
   for (const badFiles of [
     [{ filename: 'blob.bin', status: 'added', additions: 0, deletions: 0, changes: 0 }],
     [{ filename: '.gitignore', status: 'modified' }],
@@ -357,6 +371,10 @@ test('소규모 일반 실행 코드는 하네스·CI 제외와 파일·줄 수 
   small.input.pr.changed_files = 1;
   assert.ok(checkPullRequest('9', small.run, { approval: { ...waivedApproval, skipReason: '' } }).length);
   assert.ok(checkPullRequest('9', small.run, { approval: { ...waivedApproval, skipIndependentReview: false } }).length);
+  assert.ok(checkPullRequest('9', small.run, { approval: { ...waivedApproval, securitySensitive: true } }).length);
+  const withoutFlag = { ...waivedApproval };
+  delete withoutFlag.securitySensitive;
+  assert.ok(checkPullRequest('9', small.run, { approval: withoutFlag }).length);
   small.input.workflow.conclusion = 'failure';
   assert.ok(checkPullRequest('9', small.run, { approval: waivedApproval }).length);
 });

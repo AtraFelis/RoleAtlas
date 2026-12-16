@@ -13,6 +13,7 @@ const text = value => typeof value === 'string' && value.trim().length > 0;
 const SMALL_CODE_MAX_FILES = 2;
 const SMALL_CODE_MAX_LINES = 30;
 const PROTECTED_CODE = /^(?:scripts|\.githooks|\.github)\//;
+const SENSITIVE_CODE = /(?:^|\/)\.env(?:\.|$)|\.(?:pem|key|p12|pfx|jks|crt|cer|keystore)$|(?:auth|oauth|oidc|jwt|security|secret|credential|password|passwd|apikey|api[_-]?key|csrf|cors|crypto|cipher|rbac)/i;
 
 function evidence(review) {
   try {
@@ -50,7 +51,9 @@ function validPath(path) {
 export function isSmallCodeWaivable(files) {
   if (!Array.isArray(files) || !files.length || files.length > SMALL_CODE_MAX_FILES) return false;
   const paths = changedPaths(files);
-  if (!paths.length || paths.some(path => !validPath(path) || PROTECTED_CODE.test(path))) return false;
+  if (!paths.length || paths.some(path => !validPath(path) || PROTECTED_CODE.test(path) || SENSITIVE_CODE.test(path))) {
+    return false;
+  }
   let totalLines = 0;
   for (const file of files) {
     const { additions, deletions, changes, patch } = file ?? {};
@@ -65,7 +68,8 @@ export function isSmallCodeWaivable(files) {
 }
 
 function hasValidWaiver(approval, files) {
-  return approval?.skipIndependentReview === true && text(approval.skipReason) && isSmallCodeWaivable(files);
+  return approval?.skipIndependentReview === true && approval.securitySensitive === false &&
+    text(approval.skipReason) && isSmallCodeWaivable(files);
 }
 
 // Manual reconciliation only. A record is not proof of a human decision or of a session.
@@ -82,7 +86,7 @@ function checkSolo({ actor, record }, pr, files, tier, errors) {
   if (tier === 'code' && (!matches(review) || !independent(review, pr.base.sha))) {
     if (approval?.skipIndependentReview === true) {
       if (!approvalOk || !hasValidWaiver(approval, files)) {
-        errors.push('소규모 실행 코드 면제 조건(하네스·CI 제외, 파일 2개 이하, 변경 30줄 이하, 면제 사유) 미충족으로 별도 세션 검토 필요');
+        errors.push('소규모 실행 코드 면제 조건(하네스·CI·보안/인증/비밀값 제외, 파일 2개 이하, 변경 30줄 이하, 비보안 확인 및 면제 사유) 미충족으로 별도 세션 검토 필요');
       }
     } else {
       errors.push('동일 PR과 최신 커밋에 대한 별도 세션 검토 원본 확인 필요');
