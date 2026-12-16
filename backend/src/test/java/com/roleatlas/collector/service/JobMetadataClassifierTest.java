@@ -82,6 +82,8 @@ class JobMetadataClassifierTest {
         assertThat(classifier.classifyJobDomain("Machine Learning Engineer Intern", "AI")).isEqualTo(JobDomain.IT);
         assertThat(classifier.classifyJobDomain("Security Engineer", "Infra")).isEqualTo(JobDomain.IT);
         assertThat(classifier.classifyJobDomain("PostgreSQL DBA", "Database")).isEqualTo(JobDomain.IT);
+        assertThat(classifier.classifyJobDomain("Battery Management Firmware Engineer", "Embedded")).isEqualTo(JobDomain.IT);
+        assertThat(classifier.classifyJobDomain("Mobile Engineer, Growth Marketing", "Mobile")).isEqualTo(JobDomain.IT);
         assertThat(classifier.classifyJobDomain("Product Owner (PO)", "Product")).isEqualTo(JobDomain.NON_IT);
         assertThat(classifier.classifyJobDomain("Account Executive, Enterprise Sales", "Sales")).isEqualTo(JobDomain.NON_IT);
         assertThat(classifier.classifyJobDomain("Technical Recruiter", "People")).isEqualTo(JobDomain.NON_IT);

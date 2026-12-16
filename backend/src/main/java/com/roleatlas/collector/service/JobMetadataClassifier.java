@@ -53,7 +53,8 @@ public class JobMetadataClassifier {
     );
 
     private static final Pattern EXPLICIT_TECH_ROLE_OVERRIDE = Pattern.compile(
-            "(?i)\\b(?:software|backend|back-end|front-?end|full-?stack|ai|ml|data|security|cloud|infra|devops|sre|platform)\\s+"
+            "(?i)\\b(?:software|backend|back-end|front-?end|full-?stack|mobile|ios|android|ui|web|"
+                    + "firmware|embedded|ai|ml|machine\\s+learning|data|security|cloud|infra|devops|sre|platform)\\s+"
                     + "(?:engineer|developer|architect)\\b"
     );
 
@@ -141,11 +142,11 @@ public class JobMetadataClassifier {
         String safeTitle = title == null ? "" : title;
         String safeDept = department == null ? "" : department.toLowerCase(Locale.ROOT);
 
-        if (NON_IT_PHYSICAL_ENGINEERING.matcher(safeTitle).find()) {
+        boolean hasExplicitTechOverride = EXPLICIT_TECH_ROLE_OVERRIDE.matcher(safeTitle).find();
+        if (NON_IT_PHYSICAL_ENGINEERING.matcher(safeTitle).find() && !hasExplicitTechOverride) {
             return JobDomain.NON_IT;
         }
-        if (NON_DEV_TITLE_PATTERN.matcher(safeTitle).find()
-                && !EXPLICIT_TECH_ROLE_OVERRIDE.matcher(safeTitle).find()) {
+        if (NON_DEV_TITLE_PATTERN.matcher(safeTitle).find() && !hasExplicitTechOverride) {
             return JobDomain.NON_IT;
         }
         if (STRONG_TECH_TITLE_PATTERN.matcher(safeTitle).find()) {

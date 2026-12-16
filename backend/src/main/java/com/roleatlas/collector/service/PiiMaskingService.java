@@ -16,7 +16,7 @@ public class PiiMaskingService {
     );
 
     private static final Pattern KR_PHONE_PATTERN = Pattern.compile(
-            "(?<!\\d)(?:01[016789][-\\s.]?\\d{3,4}[-\\s.]?\\d{4}|0(?:2|[3-6]\\d)[-\\s.]\\d{3,4}[-\\s.]\\d{4})(?!\\d)"
+            "(?<!\\d)(?:01[016789][-\\s.]?\\d{3,4}[-\\s.]?\\d{4}|0(?:2|[3-6]\\d)[-\\s.]?\\d{3,4}[-\\s.]?\\d{4})(?!\\d)"
     );
 
     private static final Pattern INTL_PHONE_PATTERN = Pattern.compile(

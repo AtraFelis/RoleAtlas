@@ -12,7 +12,7 @@ class PiiMaskingServiceTest {
     void masksEmailsPhonesAndMessengerContacts() {
         String text = """
                 문의: talent.team+kr@example-corp.co.kr
-                유선 연락처: 010-1234-5678 / 02-555-9876 / +82-10-9999-8888
+                유선 연락처: 010-1234-5678 / 02-555-9876 / 0212345678 / +82-10-9999-8888
                 카카오톡 ID: hr_recruiter_01
                 오픈채팅: https://open.kakao.com/o/s1234567
                 텔레그램: https://t.me/roleatlas_hr
@@ -24,6 +24,7 @@ class PiiMaskingServiceTest {
         assertThat(masked).doesNotContain("talent.team+kr@example-corp.co.kr");
         assertThat(masked).doesNotContain("010-1234-5678");
         assertThat(masked).doesNotContain("02-555-9876");
+        assertThat(masked).doesNotContain("0212345678");
         assertThat(masked).doesNotContain("+82-10-9999-8888");
         assertThat(masked).doesNotContain("hr_recruiter_01");
         assertThat(masked).doesNotContain("open.kakao.com");
