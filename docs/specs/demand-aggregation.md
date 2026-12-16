@@ -1,6 +1,6 @@
 # 요구 기술·역량 수요 집계
 
-채택한 기획: [INT-007 · 필수·우대 요건 구분](../intents/accepted/007-requirement-types.md), [INT-004 · 직무별 요구 빈도 및 비율 집계](../intents/accepted/004-demand-analysis.md). 사용자 결정(2026-12-15, 2026-12-16 [ADR 0001](../decisions/0001-job-posting-sources.md) 반영)에 따라 아래 범위만 확정한다. 입력은 [공고 파이프라인 명세](job-pipeline.md)의 결과이고, 결과는 [대시보드·근거 조회 명세](role-dashboard-evidence.md)에서 쓴다.
+채택한 기획: [INT-007 · 필수·우대 요건 구분](../intents/accepted/007-requirement-types.md), [INT-004 · 직무별 요구 빈도 및 비율 집계](../intents/accepted/004-demand-analysis.md). 사용자 결정(2026-12-15, 2026-12-16 [ADR 0001](../decisions/0001-job-posting-sources.md) 반영)에 따라 아래 범위만 확정한다. 입력은 [공고 파이프라인 명세](job-pipeline.md)의 결과이고, 결과는 [대시보드·근거 조회 명세](role-dashboard-evidence.md)에서 쓰며, 구현 설계는 [파이프라인 설계](../design-docs/mvp-data-pipeline.md)와 [조회 API·대시보드 설계](../design-docs/mvp-api-dashboard.md)에 연결한다.
 
 ## 목적
 

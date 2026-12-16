@@ -1,6 +1,6 @@
 # 프로젝트 구조
 
-현재 저장소는 기획·명세·핵심 기술 결정([ADR 0001](docs/decisions/0001-job-posting-sources.md)~[0003](docs/decisions/0003-language-and-framework.md))을 확정하고 통합 기술 설계로 넘어가는 단계다. 애플리케이션 코드는 아직 추가하지 않았고, 최종 호스팅 벤더는 배포 전 미결이다.
+현재 저장소는 기획·명세·핵심 기술 결정([ADR 0001](docs/decisions/0001-job-posting-sources.md)~[0003](docs/decisions/0003-language-and-framework.md))과 [통합 기술 설계](docs/design-docs/README.md)를 완료하고 MVP 구현으로 넘어가는 단계다. 애플리케이션 코드는 아직 추가하지 않았고, 최종 호스팅 벤더는 배포 전 미결이다.
 
 ## 폴더 구조
 

@@ -1,6 +1,6 @@
 # RoleAtlas 제품 방향
 
-**현재 단계는 MVP 기능 명세 및 핵심 ADR 3건(출처·인프라·언어/프레임워크) 확정 완료(통합 기술 설계 전)이다.** [개별 아이디어와 논의 상태](docs/intents/README.md)에서 채택·보류 항목을 관리하며, 채택 기획 9건은 [기능 명세](docs/specs/README.md)로 작성했다.
+**현재 단계는 MVP 기능 명세, 핵심 ADR 3건(출처·인프라·언어/프레임워크) 및 통합 기술 설계 완료(MVP 구현 전)이다.** [개별 아이디어와 논의 상태](docs/intents/README.md)에서 채택·보류 항목을 관리하며, 채택 기획 9건은 [기능 명세](docs/specs/README.md)와 [기술 설계](docs/design-docs/README.md)로 연결했다.
 
 ## 해결하고 싶은 문제
 
@@ -52,4 +52,4 @@
 
 ## 다음 단계
 
-채택한 기획 9건의 세부 동작과 확인 기준은 [기능 명세](docs/specs/README.md)에, 공고 출처·무료 인프라·언어/프레임워크 방향은 [기술 결정 기록](docs/decisions/README.md)에 확정되어 있다. 다음 단계는 확정된 ADR `0001`~`0003`과 기능 명세를 연결해 [기술 설계](docs/design-docs/README.md)를 작성하는 것이다.
+채택한 기획 9건의 세부 동작과 확인 기준은 [기능 명세](docs/specs/README.md)에, 공고 출처·무료 인프라·언어/프레임워크 방향은 [기술 결정 기록](docs/decisions/README.md)에, PostgreSQL 스키마·배치·API·대시보드 구조는 [기술 설계](docs/design-docs/README.md)에 정리되어 있다. 다음 단계는 설계 미결 항목을 확인하고 [실행 계획](docs/exec-plans/README.md)에 따라 MVP 구현에 착수하는 것이다.
