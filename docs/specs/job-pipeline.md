@@ -1,6 +1,6 @@
 # 공고 수집·정제 파이프라인
 
-채택한 기획: [INT-001 · 채용 공고 수집 및 갱신](../intents/accepted/001-job-collection.md), [INT-008 · 중복 공고 제거](../intents/accepted/008-job-deduplication.md), [INT-002 · AI 기반 공고 정보 추출](../intents/accepted/002-job-extraction.md), [INT-006 · 기술 스택 정규화](../intents/accepted/006-skill-normalization.md), [INT-003 · 유사 직무 자동 분류](../intents/accepted/003-role-clustering.md). 사용자 결정(2026-12-15, 2026-12-16 [ADR 0001](../decisions/0001-job-posting-sources.md) 실측 반영)에 따라 아래 범위만 확정한다. 이 문서의 결과는 [수요 집계 명세](demand-aggregation.md)의 입력이 된다.
+채택한 기획: [INT-001 · 채용 공고 수집 및 갱신](../intents/accepted/001-job-collection.md), [INT-008 · 중복 공고 제거](../intents/accepted/008-job-deduplication.md), [INT-002 · AI 기반 공고 정보 추출](../intents/accepted/002-job-extraction.md), [INT-006 · 기술 스택 정규화](../intents/accepted/006-skill-normalization.md), [INT-003 · 유사 직무 자동 분류](../intents/accepted/003-role-clustering.md). 사용자 결정(2026-12-15, 2026-12-16 [ADR 0001](../decisions/0001-job-posting-sources.md) 실측 반영)에 따라 아래 범위만 확정한다. 이 문서의 결과는 [수요 집계 명세](demand-aggregation.md)의 입력이 되며, 구현 설계는 [MVP 수집·정제·집계 파이프라인 설계](../design-docs/mvp-data-pipeline.md)에 연결한다.
 
 ## 목적
 

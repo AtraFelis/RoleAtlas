@@ -5,7 +5,7 @@
 - **사용자 결정**: 2026-12-16 KST 확정. 상세 결정 내용과 근거는 [사용자 결정 (2026-12-16 KST 확정)](#사용자-결정-2026-12-16-kst-확정)에 기록한다.
 - **관련 기획**: [제품 방향](../../intent.md), [INT-001 수집·갱신](../intents/accepted/001-job-collection.md), [INT-002 AI 추출](../intents/accepted/002-job-extraction.md), [INT-004 집계](../intents/accepted/004-demand-analysis.md), [INT-005 대시보드](../intents/accepted/005-dashboard.md), [INT-010 통계 근거 조회](../intents/accepted/010-demand-evidence.md)
 - **선행 결정**: [0001 공고 출처](0001-job-posting-sources.md), [0002 기술 스택](0002-free-tier-tech-stack.md)
-- **관련 설계**: 아직 없음. 후속 통합 기술 설계([기술 설계 목록](../design-docs/README.md))에서 이 문서를 연결하고 세부 PostgreSQL 스키마, API 계약, 프런트엔드 UI·차트 라이브러리를 확정한다.
+- **관련 설계**: [MVP 수집·정제·집계 파이프라인 설계](../design-docs/mvp-data-pipeline.md), [MVP 조회 API·대시보드 설계](../design-docs/mvp-api-dashboard.md)
 
 표기 규칙: 이 문서의 버전·지원 정보는 2026-12-16 KST 기준 공식 문서 확인 결과이며, 실제 프로젝트 초기화와 코드 작성 전에는 [작업 지침](../../AGENTS.md)에 따라 Context7으로 최신 GA 버전과 API 시그니처를 다시 검증한다. 이 문서에서는 신규 라이브러리를 저장소에 도입하지 않는다.
 
@@ -92,7 +92,7 @@
 ### 구현 전 확인 사항 · 남은 위험 · 재검토 조건
 
 1. **Spring Boot · Spring AI 버전 및 스타터 호환 재확인**: 코드 작성 착수 전 Context7으로 실제 도입할 Spring Boot(`4.2.x`)·Spring AI(`2.1.x`) 패치 버전, Gradle BOM 설정, 공급자별 스타터 아티팩트 ID와 설정 키를 반드시 재검증한다.
-2. **Spring AI 경유 `429` 무료 한도 제어 (월 0원 엄수)**: OpenAI·Anthropic 공식 SDK의 기본 재시도와 Google GenAI의 `RESOURCE_EXHAUSTED` / HTTP `429` 예외 형식이 다르므로, 기술 설계 단계에서 **(a) 일시적 분당 제한(RPM) 제한적 백오프**와 **(b) 일일 무료 한도 소진(RPD) 즉시 배치 중단·체크포인트 저장·익일 재개(또는 로컬 Ollama/예비 무료 공급자 전환)** 를 명확히 분리 설계한다. 무한 재시도와 자동 유료 과금 폴백은 금지한다.
+2. **Spring AI 경유 `429` 무료 한도 제어 (월 0원 엄수 · 자동 전환 금지)**: OpenAI·Anthropic 공식 SDK의 기본 재시도와 Google GenAI의 `RESOURCE_EXHAUSTED` / HTTP `429` 예외 형식이 다르므로, 기술 설계 단계에서 **(a) 일시적 분당 제한(RPM) 제한적 백오프**와 **(b) 일일 무료 한도 소진(RPD) 즉시 배치 중단·체크포인트 저장·익일 재개(로컬 Ollama·예비 공급자는 자동 전환하지 않고 필요 시 사용자가 수동 연결)** 를 명확히 분리 설계한다. 무한 재시도와 자동 유료 과금 폴백은 금지한다.
 3. **단일 호스트 메모리 관리**: JVM(Spring Boot) + PostgreSQL + 정적 파일 서빙을 한 Docker 호스트에서 실행하므로, 추후 1 GB RAM 무료 VM을 고르게 되면 JVM 힙 상한(`-Xmx`)과 컨테이너 메모리 제한을 실측·조정해야 한다(Oracle Cloud ARM 12 GB나 홈서버·2~4 GB VPS에서는 여유).
 4. **SEO·공유 미리보기 재검토 조건**: React + Vite SPA는 초기 SEO와 SNS 공유 미리보기(OG 카드)가 약하다. 외부 공개 후 검색 유입이나 직무별 링크 공유가 핵심 성장 경로로 확인되면 정적 프리렌더링, Nginx OG 메타 프록시, 또는 Next.js 전환을 별도 검토한다.
 5. **배치 프레임워크 재검토 조건**: 일일 처리 공고가 수만 건 규모로 늘어나거나 복잡한 청크 트랜잭션·분산 파티셔닝이 필요해지면 그때 `Spring Batch` 도입 또는 워커 프로세스 분리를 재검토한다.

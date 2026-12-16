@@ -1,6 +1,6 @@
 # 직무별 대시보드와 통계 근거 조회
 
-채택한 기획: [INT-005 · 직무별 대시보드](../intents/accepted/005-dashboard.md), [INT-010 · 통계 근거 조회](../intents/accepted/010-demand-evidence.md). 사용자 결정(2026-12-15, 2026-12-16 [ADR 0001](../decisions/0001-job-posting-sources.md) 반영)에 따라 아래 범위만 확정한다. 표시할 수치는 [수요 집계 명세](demand-aggregation.md)의 결과다.
+채택한 기획: [INT-005 · 직무별 대시보드](../intents/accepted/005-dashboard.md), [INT-010 · 통계 근거 조회](../intents/accepted/010-demand-evidence.md). 사용자 결정(2026-12-15, 2026-12-16 [ADR 0001](../decisions/0001-job-posting-sources.md) 반영)에 따라 아래 범위만 확정한다. 표시할 수치는 [수요 집계 명세](demand-aggregation.md)의 결과이며, 구현 설계는 [MVP 조회 API·대시보드 설계](../design-docs/mvp-api-dashboard.md)에 연결한다.
 
 ## 목적
 
