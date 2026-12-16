@@ -15,9 +15,11 @@
 
 ## 다음 단계
 
-1. **설계 미결 항목 확인 및 MVP 구현 실행 계획 수립**: 대표 IT 직무 축 목록, 6개월 집계 기준일(`COALESCE(published_at, first_seen_at)`), 중복 판정 유사도 임계값, 신규 의존성(`Jsoup`, 프런트 패칭·라우팅·차트 라이브러리) 도입 승인을 확인한 뒤 구현 순서별 실행 계획을 세운다.
-2. **MVP 백엔드 수집 배치 우선 구현 (`backend/`)**: Context7으로 Spring Boot `4.2.x`·Spring AI `2.1.x` 최신 버전을 재확인한 뒤 Docker Compose(PostgreSQL) + Flyway V1 + 공개 ATS 3종 `RestClient` 수집 배치를 먼저 가동해 6개월 누적 표본 축적과 공고 20~30건 LLM 샘플 평가를 진행한다.
-3. **조회 REST API 및 대시보드 프런트엔드 구현 (`frontend/`)**: [디자인 가이드](../../DESIGN.md)와 확정 명세·API 계약에 맞춰 무로그인 대시보드·표본 구성·근거 조회 화면을 구현하고 Nginx 정적 서빙으로 통합한다.
+설계 기본값(대표 IT 직무 축 10종, 6개월 집계 기준일 `COALESCE(published_at, first_seen_at)`, 중복 판정 Jaccard `>= 0.80`, `ats-sources.yml` 동기화, `batch-once` CLI, 도메인+내부 계층 패키지, 국내 전체 수집·추출 선축적 + IT 우선 추출 + MVP 노출 IT 제한)과 백엔드 의존성 도입 승인은 모두 완료되었다. 이후 단계별 구현·검증은 [RoleAtlas MVP 구현 실행 계획](mvp-implementation.md)을 단일 기준으로 추적한다.
+
+1. **Phase 0 · 로컬 환경 마무리**: WSL Linux JDK 21 설치는 완료됐으며, Windows Docker Desktop WSL2 Ubuntu 연동을 활성화해 `docker info`를 확인한다.
+2. **Phase 1~3 · MVP 백엔드 구현 (`backend/`)**: `docker-compose.yml` + Flyway V1 + 공개 ATS 3종 수집·중복 제거(`PR A`) → `Spring AI 2.1` 멀티 LLM·`429` 중단/재개·6개월 집계 및 20~30건 샘플 평가(`PR B`) → 무로그인 조회 REST API(`PR C`)를 순차 완료한다.
+3. **Phase 4 · 프런트엔드 SPA (`frontend/`) 및 Nginx 통합 (`PR D`)**: 프런트엔드 신규 라이브러리 도입 승인과 [디자인 가이드](../../DESIGN.md) 시안 정리 후 React·TS·Vite 8 SPA와 Nginx 정적 서빙을 통합한다.
 
 ## 진행 기록
 

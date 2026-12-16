@@ -8,7 +8,7 @@
 
 ## 사전 확인 (2026-12-16 KST 완료)
 
-- **설계 기본값 및 백엔드 의존성 도입 승인 완료**: 대표 IT 직무 축 10종(`BACKEND`, `FRONTEND`, `FULLSTACK`, `MOBILE`, `DATA_AI_ML`, `DEVOPS_INFRA`, `SECURITY`, `QA_TEST`, `EMBEDDED_GAME`, `OTHER`), 6개월 집계 기준일(`COALESCE(published_at, first_seen_at)`), 배치 주기(매일 KST 03:00), 대표 직무 기본값(최다 공고 직무), 백엔드 의존성(Java 21 · Spring Boot `4.2.0` · Spring AI `2.1.0` · Flyway · PostgreSQL JDBC · `Jsoup` · Testcontainers).
+- **설계 기본값·인터뷰 세부 결정 및 백엔드 의존성 도입 승인 완료**: 대표 IT 직무 축 10종(`BACKEND`, `FRONTEND`, `FULLSTACK`, `MOBILE`, `DATA_AI_ML`, `DEVOPS_INFRA`, `SECURITY`, `QA_TEST`, `EMBEDDED_GAME`, `OTHER`), 6개월 집계 기준일(`COALESCE(published_at, first_seen_at)`), 배치 주기(매일 KST 03:00), 대표 직무 기본값(최다 공고 직무), **국내 전체(IT+비개발) 수집·추출 선축적 + IT 우선 추출 + MVP 노출 IT 제한**, **중복 판정 주요 업무 토큰 Jaccard `>= 0.80`**, **`ats-sources.yml` 기동 시 DB 동기화**, **수동 실행 CLI `batch-once` 프로파일**, **도메인+내부 계층 패키지 구조**, 백엔드 의존성(Java 21 · Spring Boot `4.2.0` · Spring AI `2.1.0` · Flyway · PostgreSQL JDBC · `Jsoup` · Testcontainers), Phase 1 단일 에이전트 구현 + 별도 세션 `claude-sonnet-5-5-medium` 독립 리뷰.
 - **Context7 공식 문서 확인 완료**:
   - Spring Boot `4.2.0` Gradle 플러그인(`id 'org.springframework.boot' version '4.2.0'`), 모듈화 스타터(`spring-boot-starter-webmvc`, `spring-boot-starter-restclient`, `spring-boot-starter-flyway` + `flyway-database-postgresql`, `spring-boot-starter-data-jpa`, `spring-boot-starter-validation`, `spring-boot-starter-actuator`).
   - Spring AI `2.1.0` BOM(`org.springframework.ai:spring-ai-bom:2.1.0`) 및 4종 공급자 스타터(`spring-ai-starter-model-google-genai`, `spring-ai-starter-model-openai`, `spring-ai-starter-model-anthropic`, `spring-ai-starter-model-ollama`), `spring.ai.retry.max-attempts=1` · `spring.ai.retry.on-client-errors=false` · `spring.ai.openai.max-retries=0` · `spring.ai.anthropic.max-retries=0`(각 하위 SDK의 암묵적 `429` 재시도까지 차단).
@@ -16,14 +16,13 @@
 
 ## 진행 순서
 
-- [ ] **Phase 0 · 로컬 개발 환경 준비 및 Phase 1 착수 게이트**:
-  - WSL Ubuntu에 Linux JDK 21(Gradle Wrapper 빌드용) 및 Docker WSL2 데몬 연동(PostgreSQL · Testcontainers 실행용) 확인. 검증: `java -version`, `docker info`, `docker compose version`.
-  - Phase 1 중복 판정 구현 전 **주요 업무 핑거프린트 유사도 임계값**(예: 동일 후보군 내 토큰 Jaccard `>= 0.80` 제안)을 사용자와 확정하고 경계값(임계값 직전/직후) 테스트 사례에 반영한다.
+- [ ] **Phase 0 · 로컬 개발 환경 준비**:
+  - 에이전트가 `~/.local/jdks/jdk-21`(Eclipse Temurin 21) 무권한 설치 및 `~/.local/bin` 연결, 사용자가 Windows Docker Desktop WSL2 Ubuntu 통합 활성화. 검증: `java -version`, `docker info`, `docker compose version`.
 - [ ] **Phase 1 · 백엔드 기반 + PostgreSQL(Flyway V1) + 공개 ATS 3종 수집 배치 (`PR A`)**:
-  - `docker-compose.yml`(PostgreSQL + 백엔드 서비스 뼈대), `backend/` Gradle(Java 21 · Spring Boot `4.2.0`) 스캐폴드, `.gitignore`에 Java/Gradle 산출물(`.gradle/`, `build/`) 반영.
-  - Flyway `V1__init_schema.sql`(설계 9개 테이블 + `ats_company_sources` 26개사 화이트리스트 시드 + 초기 `skills`/`skill_aliases` 사전).
-  - Greenhouse · Lever · Ashby `RestClient` 커넥터, 국내 IT·텍스트 필터, 후보 키(`dedup_candidate_key`) + 확정 임계값 기반 주요 업무 핑거프린트(`responsibilities_fingerprint`) 중복 제거, 메모리 내 HTML 정제(`Jsoup`)·PII 마스킹, 마감(`CLOSED`) 상태 갱신.
-  - 검증: `./gradlew test`(수집·중복 제거 경계값·PII 마스킹 단위 테스트 + WireMock/Testcontainers PostgreSQL 통합 테스트), `node scripts/check-docs.mjs`.
+  - `docker-compose.yml`(PostgreSQL + 백엔드 서비스 뼈대), `backend/` Gradle(Java 21 · Spring Boot `4.2.0`, 도메인+내부 계층 패키지) 스캐폴드, `.gitignore`에 Java/Gradle 산출물(`.gradle/`, `build/`) 반영.
+  - Flyway `V1__init_schema.sql`(설계 9개 테이블 + `job_domain` 컬럼 + 초기 `skills`/`skill_aliases` 사전) + `ats-sources.yml`(초기 26개사) 기동 시 `ats_company_sources` 멱등 동기화.
+  - Greenhouse · Lever · Ashby `RestClient` 커넥터, 국내 텍스트 전체 공고(IT+비개발) 수집·`job_domain` 1차 분류(해외·이미지 제외), 후보 키(`dedup_candidate_key`) + 주요 업무 토큰 **Jaccard `>= 0.80`** 중복 제거, 메모리 내 HTML 정제(`Jsoup`)·PII 마스킹, 마감(`CLOSED`) 상태 갱신, `@Scheduled` + `batch-once` CLI 원샷 실행.
+  - 검증: `./gradlew test`(수집·중복 제거 `0.79`/`0.80` 경계값·PII 마스킹 단위 테스트 + WireMock/Testcontainers PostgreSQL 통합 테스트), `node scripts/check-docs.mjs`.
 - [ ] **Phase 2 · `Spring AI 2.1` 멀티 LLM 추출 + `429` 중단/재개 + 정규화·분류·6개월 집계 (`PR B`)**:
   - `roleatlas.llm.provider` 단일 활성 `ChatClient` 구성(`google-genai` / `openai` / `anthropic` / `ollama`), 프롬프트 인젝션 방어 구분자 + `useProviderStructuredOutput()` 구조화 추출 + 원문 대조 검증(grounding check) + 미확인 출처 원문 문장·본문 DB 미저장 강제.
   - `429` 분기 제어(Spring AI 및 OpenAI·Anthropic 하위 SDK 재시도 0 고정 + 자체 오케스트레이터에서 RPM 백오프 최대 2회 / RPD 즉시 `PAUSED_RATE_LIMIT` 중단·익일 재개, 자동 유료 과금·자동 Ollama 전환 금지).
