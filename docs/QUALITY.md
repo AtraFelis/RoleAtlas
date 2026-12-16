@@ -51,7 +51,7 @@ Git과 Node가 있는 각 환경에서 저장소 루트의 `git --version`, `nod
 | --- | --- | --- | --- | --- | --- |
 | 일반 문서 (`docs-only`) | `README.md`, `intent.md`, `ARCHITECTURE.md`, `docs/{intents,specs,design-docs,decisions,exec-plans}/`, `DESIGN/SECURITY/GLOSSARY.md` | 끝 커밋 문서 검사만 | 전체 실행 | 생략 | 생략 (PR·CI·Codex 스레드 확인 후 병합) |
 | 정책 문서 (`policy-doc`) | `AGENTS.md`, `docs/{harness,QUALITY}.md`, `docs/templates/`, `.agents/skills/`, `.github/pull_request_template.md` | 끝 커밋 문서 검사만 | 전체 실행 | 생략 | 사용자 검토 승인 1단계 |
-| 실행 코드 (`code`) | 위 외 모든 파일 (제품 코드, `scripts/`, `.githooks/`, `.github/workflows/`, 설정·의존성, 혼합·미분류, 코드→문서 이름 변경) | 끝 커밋 문서 + 전체 테스트 | 전체 실행 | 필수 (새 세션·다른 모델 우선) | 착수 승인(하네스·핵심 구조) + 병합 승인 |
+| 실행 코드 (`code`) | 위 외 모든 파일 (제품 코드, `scripts/`, `.githooks/`, `.github/workflows/`, 설정·의존성, 혼합·미분류, 코드→문서 이름 변경) | 끝 커밋 문서 + 전체 테스트 | 전체 실행 | 필수 (새 세션·다른 모델 우선; 단, 소규모 일반 `code`는 사용자 선택 면제 가능) | 착수 승인(하네스·핵심 구조) + 병합 승인 |
 
 | 단계 | 강제 기준 |
 | --- | --- |
@@ -78,7 +78,7 @@ node --test scripts/*.test.mjs
 
 1. 실행 코드(또는 혼합·미분류) 변경은 비교 기준과 최신 SHA, 변경 목적, 검증 결과를 구현과 분리된 새 세션에 전달한다. 리뷰어가 차이와 근거를 직접 확인하며 구현 파일은 수정하지 않는다. 허용된 다른 모델을 우선한다. 권한·사용량·외부 전송 제한 등으로 같은 모델을 쓰면 사유를 남긴다. 같은 세션에서 모델만 바꾸면 무효다.
 2. 구현과 리뷰의 실제 세션 식별자, 모델, 대상 SHA, 지적 사항과 판정은 비공개 원본에 남긴다. 신뢰하는 리뷰 담당자가 원본과 세션 분리, 차단 의견의 해소를 대조한다. 외부 전송과 비용은 사전 승인을 받는다. 커밋이 바뀌면 이전 판정을 폐기하고 새 SHA에서 다시 검사하고 새 세션의 리뷰를 받는다.
-3. 모든 등급에서 병합 전 GitHub 스레드의 `chatgpt-codex-connector` 리뷰를 확인해 타당한 지적은 수정·재검증한다. 일반 문서(`docs-only`)는 독립 리뷰·판정기 없이 PR·CI 통과 후 병합한다. 정책·하네스 문서(`policy-doc`)는 독립 리뷰 없이 사용자 검토 승인과 PR·CI 통과로 병합한다. 실행 코드(`code`) 변경만 독립 리뷰와 별도 사용자 병합 승인을 모두 요구한다.
+3. 모든 등급에서 병합 전 GitHub 스레드의 `chatgpt-codex-connector` 리뷰를 확인해 타당한 지적은 수정·재검증한다. 일반 문서(`docs-only`)는 독립 리뷰·판정기 없이 PR·CI 통과 후 병합한다. 정책·하네스 문서(`policy-doc`)는 독립 리뷰 없이 사용자 검토 승인과 PR·CI 통과로 병합한다. 실행 코드(`code`) 변경은 독립 리뷰와 별도 사용자 병합 승인을 요구하되, 하네스 실행 코드·훅·CI·판정기(`scripts/`, `.githooks/`, `.github/`)와 보안·인증·비밀값 변경을 제외한 **소규모 실행 코드(변경 파일 2개 이하 · 추가/삭제 합계 30줄 이하, 0줄 바이너리 제외)** 는 독립 리뷰를 먼저 띄우지 않고 사용자에게 diff·검증 결과를 보고해 **직접 검토 후 단독 승인(독립 리뷰 면제)** 또는 **독립 리뷰 진행**을 선택하게 한다.
 4. 정책 문서 또는 실행 코드 PR을 판정할 때는 신뢰하는 기준 브랜치의 [판정 도구](../scripts/check-review.mjs)를 사용해 아래 운영 방식에 따라 확인한다. 병합 직전 대상과 기준 SHA를 재확인한다. 이 명령은 병합을 수행하지 않는다.
 
 ### 판정기를 처음 도입할 때
@@ -96,7 +96,7 @@ node --test scripts/*.test.mjs
 
 1. 실행 코드 변경은 독립 리뷰 원본에서 구현·리뷰 세션과 모델, 실제 변경 범위, 커밋, 판정과 차단 의견 해소 및 사용자 병합 승인 대화를 확인한다. 정책 문서는 사용자 검토 승인 대화를 확인한다. 범위나 커밋이 바뀌면 새 기록을 만든다.
 2. 신뢰할 수 있는 환경에서 `node scripts/check-review.mjs PR번호 --solo`를 실행하고 표준 입력에 비공개 JSON을 전달한다. PR 코드, 본문이나 첨부 파일을 입력으로 사용하지 않는다. 원본 식별자나 승인 대화는 공개하지 않는다. 일반 문서는 빈 입력(`{}`)으로 원격 CI와 차단 리뷰 없음만 확인할 수 있다.
-3. JSON에서 실행 코드는 `review`와 `approval`을 모두 넣고, 정책 문서는 `approval`(숫자 PR 번호 `number`, 기준·대상 SHA `base`·`head`, `verdict: "approve-merge"`, 승인 출처 `source`)만 넣는다. 필요한 검토 세션이나 승인 근거가 없으면 중단한다.
+3. JSON에서 실행 코드는 `review`와 `approval`을 모두 넣고, 정책 문서는 `approval`(숫자 PR 번호 `number`, 기준·대상 SHA `base`·`head`, `verdict: "approve-merge"`, 승인 출처 `source`)만 넣는다. 소규모 일반 실행 코드(하네스·훅·CI·판정기 및 보안·인증·비밀값 경로 제외, 변경 파일 2개 이하, 추가/삭제 합계 30줄 이하, 0줄 바이너리 제외)에서 사용자가 직접 검토 후 독립 리뷰 면제를 승인한 경우에만 `review` 없이 `approval`에 `skipIndependentReview: true`, `securitySensitive: false`와 `skipReason`을 함께 적어 통과시킬 수 있다. 필요한 검토 세션·면제 조건·승인 근거가 없으면 중단한다.
 4. 소유자가 의견 리뷰에 남긴 JSON 보류는 같은 계정이 최신 커밋에 기준 SHA `base`, `verdict` 값 `release-hold`, `blockers` 값 0을 담은 후속 의견 리뷰를 제출해야 해제된다. 보류를 해제해도 등급별 리뷰·승인 요건은 유지된다.
 
 판정기는 원격 상태와 기록의 조건을 검사한다. 입력만으로 세션과 승인 원본의 진위를 보증할 수 없으므로 무인 병합에 사용하지 않는다. GitHub는 PR 경유와 필수 검사를 강제하고, 세션 분리와 직접 승인은 운영자가 확인한다.
@@ -110,7 +110,7 @@ node --test scripts/*.test.mjs
 `node scripts/check-review.mjs PR번호`를 사용한다. 이 방식의 신뢰 계정 목록은 현재 비어 있어 판정이 보류된다. 사용자 승인 후 보호된 기준 브랜치의 정책에 검증한 GitHub 숫자 ID를 리뷰 담당과 사용자로 구분해 등록해야 한다. PR 작성자와 봇의 승인, 이전 커밋의 승인은 인정하지 않는다. 다음은 최신 커밋에 해당 계정이 제출하는 GitHub 승인 리뷰 본문의 JSON 필드다.
 
 - 리뷰 담당은 기준 SHA `base`, 공개용 별칭 `authorAlias`와 `reviewerAlias`, 모델 `authorModel`과 `reviewerModel`, 같은 모델일 때 `sameModelReason`, 지적 사항 `findings`, 위험도 `risk`를 적는다. 원본 확인 후 `sessionsVerified`는 true, `blockers`는 0, `verdict`는 `approve`여야 한다. 별칭만으로 세션 분리를 증명할 수 없다.
-- `docs-only` 변경은 필수 CI와 차단 리뷰 없음만 확인한다. `policy-doc` 변경은 별도 사용자 계정의 `base`와 `verdict` 값 `approve-merge` 승인 리뷰를 확인한다. 실행 코드(`code`) 변경은 신뢰 리뷰어의 `approve`와 별도 사용자 계정의 `approve-merge`를 모두 확인한다.
+- `docs-only` 변경은 필수 CI와 차단 리뷰 없음만 확인한다. `policy-doc` 변경은 별도 사용자 계정의 `base`와 `verdict` 값 `approve-merge` 승인 리뷰를 확인한다. 실행 코드(`code`) 변경은 신뢰 리뷰어의 `approve`와 별도 사용자 계정의 `approve-merge`를 모두 확인하되, 소규모 일반 실행 코드 면제 조건을 충족하면 별도 사용자 계정이 `skipIndependentReview: true`, `securitySensitive: false`와 `skipReason`을 포함한 `approve-merge`로 독립 리뷰를 면제할 수 있다.
 - 차단 의견은 GitHub 변경 요청으로 남긴다. 미제출 리뷰와 일반 의견은 기존 변경 요청을 해제하지 않는다. 신뢰 리뷰어가 GitHub 의견 리뷰에 JSON으로 `verdict`를 `hold`로 적거나 양수인 `blockers`를 남겨도 보류한다. 그 뒤 같은 계정이 현재 기준과 대상 SHA에 대해 위 조건을 갖춘 승인을 제출해야 해당 보류가 해제된다. 새 차단 의견은 다시 확인한다. 일반 의견의 의미나 세션 원본은 자동으로 확인할 수 없으므로 리뷰 담당자가 직접 대조한다.
 
 여러 계정의 승인을 서버에서 강제하려면 관리자가 별도 승인 후 PR 경유, 최신 커밋의 필수 검사, 오래된 승인 무효화와 독립 리뷰를 요구하고 직접 푸시와 우회를 제한해야 한다. 세션 확인과 사용자 승인까지 자동 강제하려면 PR 코드가 변경할 수 없는 신뢰 환경에서 판정을 실행하고 그 결과도 필수 검사로 지정해야 한다. 이 설정이 없을 때는 사람이 확인할 때까지 병합을 보류한다.

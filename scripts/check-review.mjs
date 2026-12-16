@@ -10,6 +10,10 @@ const soloOwner = 107051266; // AtraFelis, independently checked via gh api user
 const repository = 'AtraFelis/RoleAtlas';
 const sha = value => typeof value === 'string' && /^[a-f0-9]{40}$/.test(value);
 const text = value => typeof value === 'string' && value.trim().length > 0;
+const SMALL_CODE_MAX_FILES = 2;
+const SMALL_CODE_MAX_LINES = 30;
+const PROTECTED_CODE = /^(?:scripts|\.githooks|\.github)\//;
+const SENSITIVE_CODE = /(?:^|\/)\.env(?:\.|$)|\.(?:pem|key|p12|pfx|jks|crt|cer|keystore)$|(?:auth|oauth|oidc|jwt|security|secret|credential|password|passwd|apikey|api[_-]?key|csrf|cors|crypto|cipher|rbac)/i;
 
 function evidence(review) {
   try {
@@ -39,8 +43,37 @@ function changedPaths(files) {
   });
 }
 
+function validPath(path) {
+  return typeof path === 'string' && path.length > 0 && !path.includes('\\') &&
+    !path.split('/').some(part => !part || part === '.' || part === '..');
+}
+
+export function isSmallCodeWaivable(files) {
+  if (!Array.isArray(files) || !files.length || files.length > SMALL_CODE_MAX_FILES) return false;
+  const paths = changedPaths(files);
+  if (!paths.length || paths.some(path => !validPath(path) || PROTECTED_CODE.test(path) || SENSITIVE_CODE.test(path))) {
+    return false;
+  }
+  let totalLines = 0;
+  for (const file of files) {
+    const { additions, deletions, changes, patch } = file ?? {};
+    if (!Number.isSafeInteger(additions) || additions < 0 ||
+        !Number.isSafeInteger(deletions) || deletions < 0) return false;
+    const lines = additions + deletions;
+    if (changes !== undefined && changes !== lines) return false;
+    if (lines === 0 && typeof patch !== 'string') return false;
+    totalLines += lines;
+  }
+  return totalLines >= 1 && totalLines <= SMALL_CODE_MAX_LINES;
+}
+
+function hasValidWaiver(approval, files) {
+  return approval?.skipIndependentReview === true && approval.securitySensitive === false &&
+    text(approval.skipReason) && isSmallCodeWaivable(files);
+}
+
 // Manual reconciliation only. A record is not proof of a human decision or of a session.
-function checkSolo({ actor, record }, pr, tier, errors) {
+function checkSolo({ actor, record }, pr, files, tier, errors) {
   const owner = user => user?.type === 'User' && user.id === soloOwner;
   if (!owner(actor) || !owner(pr.user) || !owner(pr.base.repo?.owner) ||
       pr.base.repo.full_name !== repository || pr.head.repo?.full_name !== repository) {
@@ -49,10 +82,17 @@ function checkSolo({ actor, record }, pr, tier, errors) {
   if (tier === 'docs-only') return;
   const matches = item => item?.number === pr.number && item.base === pr.base.sha && item.head === pr.head.sha;
   const { review, approval } = record ?? {};
+  const approvalOk = matches(approval) && approval.verdict === 'approve-merge' && text(approval.source);
   if (tier === 'code' && (!matches(review) || !independent(review, pr.base.sha))) {
-    errors.push('동일 PR과 최신 커밋에 대한 별도 세션 검토 원본 확인 필요');
+    if (approval?.skipIndependentReview === true) {
+      if (!approvalOk || !hasValidWaiver(approval, files)) {
+        errors.push('소규모 실행 코드 면제 조건(하네스·CI·보안/인증/비밀값 제외, 파일 2개 이하, 변경 30줄 이하, 비보안 확인 및 면제 사유) 미충족으로 별도 세션 검토 필요');
+      }
+    } else {
+      errors.push('동일 PR과 최신 커밋에 대한 별도 세션 검토 원본 확인 필요');
+    }
   }
-  if (!matches(approval) || approval.verdict !== 'approve-merge' || !text(approval.source)) {
+  if (!approvalOk) {
     errors.push(tier === 'policy-doc'
       ? '정책 문서 변경에 사용자 검토 승인과 원본 출처 필요'
       : '실행 코드 또는 미분류 변경에 사용자 병합 승인과 원본 출처 필요');
@@ -123,17 +163,19 @@ export function evaluate({ pr, files, reviews, workflow, required }, policy = tr
     approved.push({ id, record });
   }
   if (solo) {
-    checkSolo(solo, pr, tier, errors);
+    checkSolo(solo, pr, files, tier, errors);
     return errors;
   }
   if (tier === 'docs-only') return errors;
+  const userApprovals = approved.filter(({ id, record }) => policy.users.includes(id) &&
+    !policy.reviewers.includes(id) && record?.base === base && record.verdict === 'approve-merge');
   if (tier === 'code') {
     const reviewers = approved.filter(({ id, record }) =>
       policy.reviewers.includes(id) && independent(record, base));
-    if (!reviewers.length) errors.push('신뢰하는 독립 리뷰어의 최신 커밋 원본 세션 확인 필요');
+    const waived = userApprovals.some(({ record }) => hasValidWaiver(record, files));
+    if (!reviewers.length && !waived) errors.push('신뢰하는 독립 리뷰어의 최신 커밋 원본 세션 확인 필요');
   }
-  if (!approved.some(({ id, record }) => policy.users.includes(id) &&
-      !policy.reviewers.includes(id) && record?.base === base && record.verdict === 'approve-merge')) {
+  if (!userApprovals.length) {
     errors.push(tier === 'policy-doc'
       ? '정책 문서 변경에 사용자 검토 승인 필요'
       : '실행 코드 또는 미분류 변경에 사용자 병합 승인 필요');
