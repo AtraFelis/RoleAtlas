@@ -49,7 +49,7 @@ Git과 Node가 있는 각 환경에서 저장소 루트의 `git --version`, `nod
 
 | 변경 등급 | 대상 | 로컬 `pre-push` | 원격 CI | 독립 리뷰·판정기 | 사용자 승인 |
 | --- | --- | --- | --- | --- | --- |
-| 일반 문서 (`docs-only`) | `README.md`, `intent.md`, `ARCHITECTURE.md`, `docs/{intents,specs,design-docs,decisions,exec-plans}/`, `DESIGN/SECURITY/GLOSSARY.md` | 끝 커밋 문서 검사만 | 전체 실행 | 생략 | 생략 (PR·CI 통과 후 병합) |
+| 일반 문서 (`docs-only`) | `README.md`, `intent.md`, `ARCHITECTURE.md`, `docs/{intents,specs,design-docs,decisions,exec-plans}/`, `DESIGN/SECURITY/GLOSSARY.md` | 끝 커밋 문서 검사만 | 전체 실행 | 생략 | 생략 (PR·CI·Codex 스레드 확인 후 병합) |
 | 정책 문서 (`policy-doc`) | `AGENTS.md`, `docs/{harness,QUALITY}.md`, `docs/templates/`, `.agents/skills/`, `.github/pull_request_template.md` | 끝 커밋 문서 검사만 | 전체 실행 | 생략 | 사용자 검토 승인 1단계 |
 | 실행 코드 (`code`) | 위 외 모든 파일 (제품 코드, `scripts/`, `.githooks/`, `.github/workflows/`, 설정·의존성, 혼합·미분류, 코드→문서 이름 변경) | 끝 커밋 문서 + 전체 테스트 | 전체 실행 | 필수 (새 세션·다른 모델 우선) | 착수 승인(하네스·핵심 구조) + 병합 승인 |
 
@@ -58,7 +58,7 @@ Git과 Node가 있는 각 환경에서 저장소 루트의 `git --version`, `nod
 | 작업 완료 | 문서 검사와 변경 영역에 맞는 테스트를 실행하고 기존 동작 및 실패 사례를 대조한다. |
 | 커밋과 푸시 | [로컬 훅](#로컬-git-훅)과 같은 대상으로 확인한다. 미설치 시 커밋 전에는 `node scripts/run-hook.mjs pre-commit`, 푸시 전에는 `node scripts/check-docs.mjs`(실행 코드 변경 시 `node --test scripts/*.test.mjs` 포함)를 실행한다. |
 | PR | [양식](../.github/pull_request_template.md)에 변경 등급, 비교 기준, SHA, 변경과 검증 결과를 남긴다. [CI](../.github/workflows/harness.yml)는 push와 pull_request에서 대상 SHA를 새로 받아 문서와 전체 테스트를 실행한다. 읽기 권한만 사용하고 체크아웃 자격 증명과 비밀값을 작업 코드에 주지 않는다. |
-| 병합 | 최신 SHA의 필수 CI 성공과 차단 의견 해소를 기본으로 확인한다. 정책 문서는 사용자 검토 승인, 실행 코드는 독립 리뷰와 사용자 병합 승인을 함께 확인한다. |
+| 병합 | 최신 SHA의 필수 CI 성공, GitHub 스레드의 `chatgpt-codex-connector` 리뷰 확인(타당한 지적은 수정·재검증)과 차단 의견 해소를 기본으로 확인한다. 정책 문서는 사용자 검토 승인, 실행 코드는 독립 리뷰와 사용자 병합 승인을 함께 확인한다. |
 
 ```sh
 node scripts/check-docs.mjs
@@ -78,7 +78,7 @@ node --test scripts/*.test.mjs
 
 1. 실행 코드(또는 혼합·미분류) 변경은 비교 기준과 최신 SHA, 변경 목적, 검증 결과를 구현과 분리된 새 세션에 전달한다. 리뷰어가 차이와 근거를 직접 확인하며 구현 파일은 수정하지 않는다. 허용된 다른 모델을 우선한다. 권한·사용량·외부 전송 제한 등으로 같은 모델을 쓰면 사유를 남긴다. 같은 세션에서 모델만 바꾸면 무효다.
 2. 구현과 리뷰의 실제 세션 식별자, 모델, 대상 SHA, 지적 사항과 판정은 비공개 원본에 남긴다. 신뢰하는 리뷰 담당자가 원본과 세션 분리, 차단 의견의 해소를 대조한다. 외부 전송과 비용은 사전 승인을 받는다. 커밋이 바뀌면 이전 판정을 폐기하고 새 SHA에서 다시 검사하고 새 세션의 리뷰를 받는다.
-3. 일반 문서(`docs-only`)는 독립 리뷰·판정기 없이 PR·CI 통과 후 병합한다. 정책·하네스 문서(`policy-doc`)는 독립 리뷰 없이 사용자 검토 승인과 PR·CI 통과로 병합한다. 실행 코드(`code`) 변경만 독립 리뷰와 별도 사용자 병합 승인을 모두 요구한다.
+3. 모든 등급에서 병합 전 GitHub 스레드의 `chatgpt-codex-connector` 리뷰를 확인해 타당한 지적은 수정·재검증한다. 일반 문서(`docs-only`)는 독립 리뷰·판정기 없이 PR·CI 통과 후 병합한다. 정책·하네스 문서(`policy-doc`)는 독립 리뷰 없이 사용자 검토 승인과 PR·CI 통과로 병합한다. 실행 코드(`code`) 변경만 독립 리뷰와 별도 사용자 병합 승인을 모두 요구한다.
 4. 정책 문서 또는 실행 코드 PR을 판정할 때는 신뢰하는 기준 브랜치의 [판정 도구](../scripts/check-review.mjs)를 사용해 아래 운영 방식에 따라 확인한다. 병합 직전 대상과 기준 SHA를 재확인한다. 이 명령은 병합을 수행하지 않는다.
 
 ### 판정기를 처음 도입할 때
