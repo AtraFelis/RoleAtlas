@@ -16,9 +16,9 @@
 
 ## 진행 순서
 
-- [ ] **Phase 0 · 로컬 개발 환경 준비**:
-  - 에이전트가 `~/.local/jdks/jdk-21`(Eclipse Temurin 21) 무권한 설치 및 `~/.local/bin` 연결, 사용자가 Windows Docker Desktop WSL2 Ubuntu 통합 활성화. 검증: `java -version`, `docker info`, `docker compose version`.
-- [ ] **Phase 1 · 백엔드 기반 + PostgreSQL(Flyway V1) + 공개 ATS 3종 수집 배치 (`PR A`)**:
+- [x] **Phase 0 · 로컬 개발 환경 준비**:
+  - WSL Linux JDK 21(`21.0.13.1 LTS`, `~/.local/jdks/jdk-21` → `~/.local/bin/java`) 및 Windows Docker Desktop WSL2 Ubuntu 통합(`28.5.1`, Docker Compose `v2.40.2-desktop.1`) 확인 완료. *(현재 셸 로그인 이후 `docker` 그룹이 반영된 경우 `sg docker` 또는 WSL 재시작 후 일반 `docker` 사용)*
+- [ ] **Phase 1 · 백엔드 기반 + PostgreSQL(Flyway V1) + 공개 ATS 3종 수집 배치 (`PR A` — 구현·로컬 검증 완료, PR·CI·독립 리뷰·병합 대기)**:
   - `docker-compose.yml`(PostgreSQL + 백엔드 서비스 뼈대), `backend/` Gradle(Java 21 · Spring Boot `4.2.0`, 도메인+내부 계층 패키지) 스캐폴드, `.gitignore`에 Java/Gradle 산출물(`.gradle/`, `build/`) 반영.
   - Flyway `V1__init_schema.sql`(설계 9개 테이블 + `job_domain` 컬럼 + 초기 `skills`/`skill_aliases` 사전) + `ats-sources.yml`(초기 26개사) 기동 시 `ats_company_sources` 멱등 동기화.
   - Greenhouse · Lever · Ashby `RestClient` 커넥터, 국내 텍스트 전체 공고(IT+비개발) 수집·`job_domain` 1차 분류(해외·이미지 제외), 후보 키(`dedup_candidate_key`) + 주요 업무 토큰 **Jaccard `>= 0.80`** 중복 제거, 메모리 내 HTML 정제(`Jsoup`)·PII 마스킹, 마감(`CLOSED`) 상태 갱신, `@Scheduled` + `batch-once` CLI 원샷 실행.
@@ -43,16 +43,19 @@
 | 날짜 | 완료한 작업 | 검증 명령과 실제 결과 |
 | --- | --- | --- |
 | 2026-12-16 | 설계 기본값·백엔드 의존성 사용자 승인 확인, Context7으로 Spring Boot `4.2.0`·Spring AI `2.1.0` 공식 문서 조회, WSL 로컬 도구 점검 및 MVP 4단계 구현 실행 계획 작성 | `npx ctx7@latest` 공식 문서 확인 완료, WSL 내 Linux `java`·`docker` 미설치 확인(Windows 호스트에만 `jdk-21`·Docker Desktop 존재), `node scripts/check-docs.mjs` 통과(Markdown 61개 · 개별 기획 16개 · 기능 명세 3개 · 프로젝트 스킬 7개) |
+| 2026-12-16 | Phase 0 환경 점검 완료(WSL JDK `21.0.13.1 LTS`, Docker Desktop WSL2 `28.5.1`) 및 Phase 1(`feat/phase1-backend-collector`, PR #22) 구현·Codex P2 4건 및 독립 리뷰 W1·W2·W3·W6 반영 완료: `backend/` Gradle(Spring Boot `4.2.0`) 스캐폴드, `docker-compose.yml`·`backend/Dockerfile`, `.gitignore` Java/Gradle 반영, Flyway `V1__init_schema.sql`(9개 테이블 + 초기 `skills`/`skill_aliases`), `ats-sources.yml`(26개사) 기동 시 멱등 동기화, Greenhouse·Lever·Ashby `RestClient` 커넥터(비정상 피드 예외 처리), `Jsoup` 정제·PII 마스킹·국내/텍스트/도메인/경력 분류(명시적 해외 지역 우선 제외), `dedup_candidate_key` + 주요 업무 토큰 Jaccard `>= 0.80` 중복 제거, 마감 갱신(피드 존재 ID 선추적·개별 공고 예외 격리·미변경 `PENDING` 재적재), PostgreSQL Advisory Lock(`unlock` 실패 시 물리 연결 중단) 기반 `@Scheduled`/`batch-once` 오케스트레이터, 단위·Testcontainers 통합 테스트 작성 | `./gradlew clean test bootJar --no-daemon` 통과(20/20 tests, failures=0, skipped=0 — Testcontainers PostgreSQL 17 + 로컬 HTTP 목 서버 포함), `docker compose config -q` 통과, `node scripts/check-docs.mjs` 통과, `node --test scripts/*.test.mjs` 통과(51/51) |
 
 ## 검증 기록
 
 | 확인 항목 | 결과 |
 | --- | --- |
-| Context7 공식 문서 확인 (Spring Boot `4.2.0` · Spring AI `2.1.0`) | `spring-boot-starter-webmvc`, `spring-boot-starter-restclient`, `spring-boot-starter-flyway`, `spring-ai-bom:2.1.0`, 4종 모델 스타터 및 `spring.ai.retry`·`spring.ai.openai.max-retries`·`spring.ai.anthropic.max-retries` 확인 완료 |
+| Context7 공식 문서 확인 (Spring Boot `4.2.0` · Spring AI `2.1.0`) | `spring-boot-starter-webmvc`, `spring-boot-starter-restclient`, `spring-boot-starter-flyway`, `spring-ai-bom:2.1.0`, 4종 모델 스타터 및 `spring.ai.retry`·`spring.ai.openai.max-retries`·`spring.ai.anthropic.max-retries`, Testcontainers `2.0.5`(`testcontainers-postgresql`), Jackson 3, `Jsoup` 확인 완료 |
 | 실행 계획 문서 연결 및 목차 검증 | `node scripts/check-docs.mjs` 통과 (`Markdown 61개 · 개별 기획 16개 · 기능 명세 3개 · 프로젝트 스킬 7개`) |
+| Phase 1 백엔드 빌드·단위·Testcontainers 통합 테스트 | `./gradlew clean test bootJar --no-daemon` 통과 (`20/20` — `HtmlTextCleanerTest` 3, `PiiMaskingServiceTest` 1, `JobMetadataClassifierTest` 4, `ResponsibilitiesFingerprintServiceTest` 2 [`0.79`/`0.80` 경계], `SchemaAndSourceSyncIntegrationTest` 2 [Flyway V1 + JPA `validate` + 26개사 멱등 동기화], `AtsCollectorPipelineIntegrationTest` 7 [ATS 3종 수집·필터·PII·중복 `0.79`/`0.80`·마감·필터 제외/비정상 피드 오마감 방지·미변경 `PENDING` 재적재·장애 격리·Advisory Lock], `BatchOnceProfileIntegrationTest` 1) |
+| Docker Compose 설정 및 하네스 회귀 검증 | `docker compose config -q` 통과, `node --test scripts/*.test.mjs` 통과 (`51/51`) |
 
 ## 다음 작업자에게
 
-- 먼저 Phase 0(WSL Linux JDK 21 및 Docker Desktop WSL2 연동)을 확인한 뒤 Phase 1(`backend/` 스캐폴드 + Flyway V1 + 공개 ATS 3종 수집 배치)부터 착수한다.
-- 모든 `code` PR은 변경 규모가 커서 소규모 면제 대상이 아니므로, 전체 테스트·원격 CI·`chatgpt-codex-connector` 확인·별도 세션 독립 리뷰(`claude-sonnet-5-5-medium` 우선)·별도 사용자 병합 승인을 거친다.
+- Phase 1(`feat/phase1-backend-collector`)의 구현과 로컬 검증이 완료되었다. 다음 단계는 커밋·푸시 → `PR A` 생성 → 원격 CI 및 `chatgpt-codex-connector` 리뷰 확인·반영 → 별도 세션 `claude-sonnet-5-5-medium` 독립 리뷰 → 사용자 병합 승인 후 `main` 병합이다.
+- Phase 1은 대용량 `code` PR이므로 소규모 면제 대상이 아니다. 또한 아직 실제 외부 26개사 라이브 ATS 호출과 `docker compose up` 전체 컨테이너 기동은 수행하지 않았으므로(단위/목 서버 + Testcontainers PostgreSQL까지만 검증), 필요 시 PR 검증 또는 Phase 2에서 확인한다.
 - 외부 공개 배포 전까지 공개 ATS 3종 제3자 재사용 약관 확인, 기본 LLM 공급자(20~30건 샘플 평가), 호스팅 서버 벤더 선정을 마무리한다.

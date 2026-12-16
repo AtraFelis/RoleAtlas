@@ -1,0 +1,167 @@
+# Initial 26 verified public ATS boards (2026-12-16 ADR 0001 live probe).
+# Synchronized idempotently into ats_company_sources on application startup.
+# Safety baseline: quote-storage-allowed defaults to false until source terms are verified.
+roleatlas:
+  ats:
+    sources:
+      # Greenhouse (14)
+      - ats-type: GREENHOUSE
+        board-token: coupang
+        company-name: Coupang
+        company-type: PRIVATE_PUBLIC_ATS
+        quote-storage-allowed: false
+        enabled: true
+      - ats-type: GREENHOUSE
+        board-token: moloco
+        company-name: Moloco
+        company-type: PRIVATE_PUBLIC_ATS
+        quote-storage-allowed: false
+        enabled: true
+      - ats-type: GREENHOUSE
+        board-token: sendbird
+        company-name: Sendbird
+        company-type: PRIVATE_PUBLIC_ATS
+        quote-storage-allowed: false
+        enabled: true
+      - ats-type: GREENHOUSE
+        board-token: krafton
+        company-name: KRAFTON
+        company-type: PRIVATE_PUBLIC_ATS
+        quote-storage-allowed: false
+        enabled: true
+      - ats-type: GREENHOUSE
+        board-token: seoulrobotics
+        company-name: Seoul Robotics
+        company-type: PRIVATE_PUBLIC_ATS
+        quote-storage-allowed: false
+        enabled: true
+      - ats-type: GREENHOUSE
+        board-token: furiosaai
+        company-name: FuriosaAI
+        company-type: PRIVATE_PUBLIC_ATS
+        quote-storage-allowed: false
+        enabled: true
+      - ats-type: GREENHOUSE
+        board-token: daangn
+        company-name: Daangn (Karrot)
+        company-type: PRIVATE_PUBLIC_ATS
+        quote-storage-allowed: false
+        enabled: true
+      - ats-type: GREENHOUSE
+        board-token: databricks
+        company-name: Databricks
+        company-type: PRIVATE_PUBLIC_ATS
+        quote-storage-allowed: false
+        enabled: true
+      - ats-type: GREENHOUSE
+        board-token: cloudflare
+        company-name: Cloudflare
+        company-type: PRIVATE_PUBLIC_ATS
+        quote-storage-allowed: false
+        enabled: true
+      - ats-type: GREENHOUSE
+        board-token: anthropic
+        company-name: Anthropic
+        company-type: PRIVATE_PUBLIC_ATS
+        quote-storage-allowed: false
+        enabled: true
+      - ats-type: GREENHOUSE
+        board-token: datadog
+        company-name: Datadog
+        company-type: PRIVATE_PUBLIC_ATS
+        quote-storage-allowed: false
+        enabled: true
+      - ats-type: GREENHOUSE
+        board-token: stripe
+        company-name: Stripe
+        company-type: PRIVATE_PUBLIC_ATS
+        quote-storage-allowed: false
+        enabled: true
+      - ats-type: GREENHOUSE
+        board-token: elastic
+        company-name: Elastic
+        company-type: PRIVATE_PUBLIC_ATS
+        quote-storage-allowed: false
+        enabled: true
+      - ats-type: GREENHOUSE
+        board-token: gitlab
+        company-name: GitLab
+        company-type: PRIVATE_PUBLIC_ATS
+        quote-storage-allowed: false
+        enabled: true
+
+      # Lever (4)
+      - ats-type: LEVER
+        board-token: gausslabs
+        company-name: Gauss Labs
+        company-type: PRIVATE_PUBLIC_ATS
+        quote-storage-allowed: false
+        enabled: true
+      - ats-type: LEVER
+        board-token: nitra
+        company-name: Nitra
+        company-type: PRIVATE_PUBLIC_ATS
+        quote-storage-allowed: false
+        enabled: true
+      - ats-type: LEVER
+        board-token: palantir
+        company-name: Palantir
+        company-type: PRIVATE_PUBLIC_ATS
+        quote-storage-allowed: false
+        enabled: true
+      - ats-type: LEVER
+        board-token: matchgroup
+        company-name: Match Group
+        company-type: PRIVATE_PUBLIC_ATS
+        quote-storage-allowed: false
+        enabled: true
+
+      # Ashby (8)
+      - ats-type: ASHBY
+        board-token: twelve-labs
+        company-name: Twelve Labs
+        company-type: PRIVATE_PUBLIC_ATS
+        quote-storage-allowed: false
+        enabled: true
+      - ats-type: ASHBY
+        board-token: cheiron
+        company-name: Cheiron
+        company-type: PRIVATE_PUBLIC_ATS
+        quote-storage-allowed: false
+        enabled: true
+      - ats-type: ASHBY
+        board-token: openai
+        company-name: OpenAI
+        company-type: PRIVATE_PUBLIC_ATS
+        quote-storage-allowed: false
+        enabled: true
+      - ats-type: ASHBY
+        board-token: cohere
+        company-name: Cohere
+        company-type: PRIVATE_PUBLIC_ATS
+        quote-storage-allowed: false
+        enabled: true
+      - ats-type: ASHBY
+        board-token: notion
+        company-name: Notion
+        company-type: PRIVATE_PUBLIC_ATS
+        quote-storage-allowed: false
+        enabled: true
+      - ats-type: ASHBY
+        board-token: fieldguide
+        company-name: Fieldguide
+        company-type: PRIVATE_PUBLIC_ATS
+        quote-storage-allowed: false
+        enabled: true
+      - ats-type: ASHBY
+        board-token: factory
+        company-name: Factory
+        company-type: PRIVATE_PUBLIC_ATS
+        quote-storage-allowed: false
+        enabled: true
+      - ats-type: ASHBY
+        board-token: sierra
+        company-name: Sierra
+        company-type: PRIVATE_PUBLIC_ATS
+        quote-storage-allowed: false
+        enabled: true

@@ -1,0 +1,52 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-roleatlas}
+      POSTGRES_USER: ${POSTGRES_USER:-roleatlas}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-roleatlas}
+      TZ: Asia/Seoul
+    volumes:
+      - roleatlas_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-roleatlas} -d ${POSTGRES_DB:-roleatlas}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - roleatlas-internal
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-roleatlas}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-roleatlas}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-roleatlas}
+      SPRING_THREADS_VIRTUAL_ENABLED: "true"
+      JAVA_OPTS: ${BACKEND_JAVA_OPTS:--Xms128m -Xmx512m}
+      TZ: Asia/Seoul
+    expose:
+      - "8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health | grep -q '\"status\":\"UP\"'"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - roleatlas-internal
+
+volumes:
+  roleatlas_pgdata:
+
+networks:
+  roleatlas-internal:
+    driver: bridge

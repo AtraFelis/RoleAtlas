@@ -1,0 +1,6 @@
+roleatlas:
+  batch:
+    scheduling-enabled: false
+    run-once: false
+  collector:
+    request-delay-ms: 0
