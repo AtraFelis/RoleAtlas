@@ -1,0 +1,44 @@
+spring:
+  application:
+    name: roleatlas-backend
+  config:
+    import: classpath:ats-sources.yml
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/roleatlas}
+    username: ${SPRING_DATASOURCE_USERNAME:roleatlas}
+    password: ${SPRING_DATASOURCE_PASSWORD:roleatlas}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+roleatlas:
+  batch:
+    scheduling-enabled: ${ROLEATLAS_BATCH_SCHEDULING_ENABLED:true}
+    run-once: false
+    cron: ${ROLEATLAS_BATCH_CRON:0 0 3 * * *}
+    zone: Asia/Seoul
+    advisory-lock-key: 84202601
+  collector:
+    connect-timeout-ms: 5000
+    read-timeout-ms: 15000
+    request-delay-ms: 180
+    user-agent: RoleAtlas-Collector/1.0
+    greenhouse-base-url: https://boards-api.greenhouse.io
+    lever-base-url: https://api.lever.co
+    ashby-base-url: https://api.ashbyhq.com
+  dedup:
+    jaccard-threshold: 0.80
+    window-days: 30

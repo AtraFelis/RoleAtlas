@@ -1,0 +1,68 @@
+package com.roleatlas.collector.service;
+
+import com.roleatlas.collector.client.FetchedAtsJob;
+import com.roleatlas.common.JobDomain;
+import com.roleatlas.common.SeniorityLevel;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class JobMetadataClassifierTest {
+
+    private final JobMetadataClassifier classifier = new JobMetadataClassifier();
+
+    @Test
+    void detectsKoreaPostingsAndExcludesOverseasPostings() {
+        FetchedAtsJob seoulJob = new FetchedAtsJob(
+                "1", "Backend Engineer", List.of("Seoul, South Korea"), "Engineering",
+                "https://example.com/1", "Build scalable backend APIs with Java and PostgreSQL.", false, null
+        );
+        FetchedAtsJob sfJobWithSeoulMention = new FetchedAtsJob(
+                "2", "Backend Engineer", List.of("San Francisco, CA"), "Engineering",
+                "https://example.com/2", "We have offices in SF, London, and Seoul. Build Java APIs.", false, null
+        );
+        FetchedAtsJob remoteKoreaJob = new FetchedAtsJob(
+                "3", "Software Engineer", List.of("Remote"), "Engineering",
+                "https://example.com/3", "This remote position is based in South Korea for APAC customers.", false, null
+        );
+
+        assertThat(classifier.isKoreaPosting(seoulJob, seoulJob.rawBody())).isTrue();
+        assertThat(classifier.isKoreaPosting(sfJobWithSeoulMention, sfJobWithSeoulMention.rawBody())).isFalse();
+        assertThat(classifier.isKoreaPosting(remoteKoreaJob, remoteKoreaJob.rawBody())).isTrue();
+    }
+
+    @Test
+    void rejectsEmptyOrImageOnlyBody() {
+        assertThat(classifier.hasUsableTextBody("")).isFalse();
+        assertThat(classifier.hasUsableTextBody("https://cdn.example.com/image.png")).isFalse();
+        assertThat(classifier.hasUsableTextBody("짧은 안내문")).isFalse();
+        assertThat(classifier.hasUsableTextBody("자격 요건: Java 17, Spring Boot, PostgreSQL 기반 백엔드 서버 개발 경험 보유자")).isTrue();
+    }
+
+    @Test
+    void classifiesItAndNonItDomainsWithoutLlm() {
+        assertThat(classifier.classifyJobDomain("서버 개발자 (Backend)", "Platform")).isEqualTo(JobDomain.IT);
+        assertThat(classifier.classifyJobDomain("Machine Learning Engineer Intern", "AI")).isEqualTo(JobDomain.IT);
+        assertThat(classifier.classifyJobDomain("Security Engineer", "Infra")).isEqualTo(JobDomain.IT);
+        assertThat(classifier.classifyJobDomain("Account Executive, Enterprise Sales", "Sales")).isEqualTo(JobDomain.NON_IT);
+        assertThat(classifier.classifyJobDomain("Technical Recruiter", "People")).isEqualTo(JobDomain.NON_IT);
+        assertThat(classifier.classifyJobDomain("Mechanical Engineer", "Hardware")).isEqualTo(JobDomain.NON_IT);
+        assertThat(classifier.classifyJobDomain("Product Designer", "Design")).isEqualTo(JobDomain.NON_IT);
+    }
+
+    @Test
+    void classifiesSeniorityAndAvoidsMentoringJuniorFalsePositive() {
+        assertThat(classifier.classifySeniority("Backend Engineer (인턴)", "Java 개발")).isEqualTo(SeniorityLevel.ENTRY_INTERN);
+        assertThat(classifier.classifySeniority("주니어 프론트엔드 개발자", "React 개발")).isEqualTo(SeniorityLevel.JUNIOR);
+        assertThat(classifier.classifySeniority(
+                "Senior Backend Engineer",
+                "You will be mentoring junior engineers and leading system architecture."
+        )).isEqualTo(SeniorityLevel.EXPERIENCED);
+        assertThat(classifier.classifySeniority(
+                "Software Engineer",
+                "Mentoring junior engineers on code review practices. Design reliable microservices."
+        )).isEqualTo(SeniorityLevel.UNSPECIFIED);
+    }
+}
