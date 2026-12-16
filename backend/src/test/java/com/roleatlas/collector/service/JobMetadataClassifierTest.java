@@ -51,6 +51,10 @@ class JobMetadataClassifierTest {
                 "9", "Policy Analyst", List.of("North Korea"), "Policy",
                 "https://example.com/9", "Analyze regional policy developments.", false, null
         );
+        FetchedAtsJob northKoreaHyphenNegative = new FetchedAtsJob(
+                "10", "Policy Analyst", List.of("North-Korea"), "Policy",
+                "https://example.com/10", "Analyze regional policy developments.", false, null
+        );
 
         assertThat(classifier.isKoreaPosting(seoulJob, seoulJob.rawBody())).isTrue();
         assertThat(classifier.isKoreaPosting(sfJobWithSeoulMention, sfJobWithSeoulMention.rawBody())).isFalse();
@@ -61,6 +65,7 @@ class JobMetadataClassifierTest {
         assertThat(classifier.isKoreaPosting(incheonWithoutCountry, incheonWithoutCountry.rawBody())).isTrue();
         assertThat(classifier.isKoreaPosting(daejeonHangul, daejeonHangul.rawBody())).isTrue();
         assertThat(classifier.isKoreaPosting(northKoreaNegative, northKoreaNegative.rawBody())).isFalse();
+        assertThat(classifier.isKoreaPosting(northKoreaHyphenNegative, northKoreaHyphenNegative.rawBody())).isFalse();
     }
 
     @Test
@@ -76,6 +81,8 @@ class JobMetadataClassifierTest {
         assertThat(classifier.classifyJobDomain("서버 개발자 (Backend)", "Platform")).isEqualTo(JobDomain.IT);
         assertThat(classifier.classifyJobDomain("Machine Learning Engineer Intern", "AI")).isEqualTo(JobDomain.IT);
         assertThat(classifier.classifyJobDomain("Security Engineer", "Infra")).isEqualTo(JobDomain.IT);
+        assertThat(classifier.classifyJobDomain("PostgreSQL DBA", "Database")).isEqualTo(JobDomain.IT);
+        assertThat(classifier.classifyJobDomain("Product Owner (PO)", "Product")).isEqualTo(JobDomain.NON_IT);
         assertThat(classifier.classifyJobDomain("Account Executive, Enterprise Sales", "Sales")).isEqualTo(JobDomain.NON_IT);
         assertThat(classifier.classifyJobDomain("Technical Recruiter", "People")).isEqualTo(JobDomain.NON_IT);
         assertThat(classifier.classifyJobDomain("Mechanical Engineer", "Hardware")).isEqualTo(JobDomain.NON_IT);

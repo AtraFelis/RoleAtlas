@@ -16,7 +16,7 @@ public class JobMetadataClassifier {
     private static final int MIN_HANGUL_CHARS_FOR_KOREA = 15;
 
     private static final Pattern KR_LOC_PATTERN = Pattern.compile(
-            "(?i)(?:(?<!north\\s)\\bkorea\\b|\\b(?:seoul|south korea|republic of korea|pangyo|seongnam|bundang|gangnam|yeoksam|"
+            "(?i)(?:(?<!north[\\s-]{1,3})\\bkorea\\b|\\b(?:seoul|south korea|republic of korea|pangyo|seongnam|bundang|gangnam|yeoksam|"
                     + "seocho|songpa|jamsil|yeouido|guro|gasan|magok|yongsan|mapo|jongno|euljiro|"
                     + "busan|incheon|songdo|daegu|daejeon|gwangju|ulsan|sejong|jeju|"
                     + "gyeonggi(?:-do)?|suwon|yongin|goyang|ilsan|anyang|hwaseong|bucheon|ansan|pyeongtaek|hanam|gwacheon|"
@@ -47,9 +47,9 @@ public class JobMetadataClassifier {
                     + "public affairs|government|partner manager|customer success|solutions consultant|"
                     + "product manager|product owner|project manager|program manager|designer|ux|ui|content|"
                     + "copywriter|writer|curator|translator|editor|operations|transcription|subtitling|"
-                    + "annotator|annotation|linguist|strategist)\\b"
+                    + "annotator|annotation|linguist|strategist|cs|pm|po)\\b"
                     + "|채용|인사|피플|영업|세일즈|마케팅|홍보|재무|회계|세무|법무|변호사|총무|물류|구매|운영|"
-                    + "고객지원|CS|디자인|디자이너|기획|PM|PO|콘텐츠|에디터|번역|비서"
+                    + "고객지원|디자인|디자이너|기획|콘텐츠|에디터|번역|비서"
     );
 
     private static final Pattern EXPLICIT_TECH_ROLE_OVERRIDE = Pattern.compile(
