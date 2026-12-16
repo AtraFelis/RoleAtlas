@@ -17,7 +17,7 @@
 2. **공개 ATS 3종 수집 (`AtsCollectorService`, Spring 내장 `RestClient`)**
    - 앱 기동 시 설정 파일(`ats-sources.yml`)의 초기 26개사 화이트리스트를 `ats_company_sources` 테이블에 멱등 동기화(`UPSERT`)한다.
    - `ats_company_sources`(enabled = `true`)를 순회하며 Greenhouse·Lever·Ashby 무인증 공개 JSON API를 호출한다.
-   - **국내 텍스트 공고(IT 및 비개발 전체)** 를 수집하고(해외 공고·이미지 전용 공고 제외), 규칙 기반 1차 판별(및 LLM 보정)로 `job_domain`(`IT` / `NON_IT`) 메타데이터를 기록한다.
+   - **국내 텍스트 공고(IT 및 비개발 전체)** 를 수집하고(해외 공고·이미지 전용 공고 제외), **규칙 기반 1차 판별(LLM 호출 0회)** 로 초기 `job_domain`(`IT` / `NON_IT`)을 기록해 추출 우선순위 큐를 구성한다.
    - 이번 실행에서 성공적으로 조회된 보드의 기존 활성 공고 중 응답에 없는 항목은 `job_posting_sources.is_active = FALSE`로 갱신하고, 연결된 모든 소스가 비활성이면 `job_postings.status = 'CLOSED'`와 `closed_at`을 기록한다.
 3. **중복 제거 및 변경 감지 (`DeduplicationService`)**
    - 먼저 기업명, 정규화한 직무명, 부서/차수(`department`), 모집 구간으로 **후보 매칭 키(`dedup_candidate_key`, 비유니크 인덱스)** 를 산출해 동일 후보군을 좁힌다.
@@ -28,7 +28,7 @@
    - 공고 본문은 실행 명령이 아닌 분석 데이터로 취급한다.
 5. **멀티 LLM 구조화 추출 및 근거 검증 (`LlmExtractionService`, `Spring AI 2.1`)**
    - `extraction_status = 'PENDING'` 공고를 **IT 공고 우선(`job_domain = 'IT'` 선행, 이후 `NON_IT`)** 순서로 처리해, 무료 LLM 일일 한도 도달 시에도 IT 표본 신선도가 최우선 보장되게 한다. 이번 실행에서 수집된 본문은 메모리에서 바로 사용하고, 이전 실행에서 `429` 등으로 남아 있던 `PENDING` 공고는 라이브 ATS JSON에서 다시 조회해 메모리 안에서 정제·마스킹한 뒤 추출한다.
-   - 설정된 단일 활성 공급자(`roleatlas.llm.provider`: `google-genai` / `openai` / `anthropic` / `ollama`)의 `ChatClient`를 호출하고, `.entity(ExtractedJobDto.class, spec -> spec.useProviderStructuredOutput())`로 구조화 JSON을 받는다.
+   - 설정된 단일 활성 공급자(`roleatlas.llm.provider`: `google-genai` / `openai` / `anthropic` / `ollama`)의 `ChatClient`를 호출하고, `.entity(ExtractedJobDto.class, spec -> spec.useProviderStructuredOutput())`로 구조화 JSON을 받는다. 공고당 **단 1회 LLM 호출([ADR 0002](../decisions/0002-free-tier-tech-stack.md))** 안에 요구 기술·역량 추출, 대표 직무 분류, 그리고 1차 `job_domain`(`IT`/`NON_IT`) 보정을 함께 수행해 별도 선행 LLM 호출을 만들지 않는다.
    - 프롬프트는 시스템 지시와 공고 본문(`<job_posting_data>...</job_posting_data>`)을 분리해 본문 내 프롬프트 인젝션 지시를 무시하도록 강제한다.
    - 반환된 각 항목(`itemType`, `requirementType`, `originalSpelling`, `evidenceQuote`)에 대해 메모리 안의 정제 본문과 **원문 대조 검증(grounding check)** 을 수행한다. 공고 본문에 근거가 없거나 단순 팀·회사 기술 소개 문맥(`Kubernetes` 사례)이면 폐기한다.
    - **원문 문장 미저장 안전선([ADR 0001](../decisions/0001-job-posting-sources.md))**: 근거 검증이 끝나면 `quote_storage_allowed = FALSE`(MVP 공개 ATS 기본값)인 공고는 `evidence_snippet`을 `NULL`로 저장하고 메모리 본문을 즉시 폐기한다. 영구 테이블에는 구조화 결과·원문 표기·원문 링크·마감 상태만 남는다.
