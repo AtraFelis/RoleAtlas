@@ -21,7 +21,7 @@ public class JobMetadataClassifier {
     );
 
     private static final Pattern GENERIC_LOCATION_PATTERN = Pattern.compile(
-            "(?i)^(?:remote|apac|asia|asia[- ]pacific|global|anywhere|flexible|hybrid)$"
+            "(?i)^(?:remote|apac|asia|asia[- ]pacific|global|anywhere|flexible|hybrid|재택|재택근무|원격|원격근무|전국|본사)$"
     );
 
     private static final Pattern NON_IT_PHYSICAL_ENGINEERING = Pattern.compile(
@@ -113,14 +113,19 @@ public class JobMetadataClassifier {
         if (KR_LOC_PATTERN.matcher(locStr).find()) {
             return true;
         }
+        // Only fall back to title/body Korea cues when location is missing or generic
+        // so explicit overseas locations (e.g. Tokyo, San Francisco) written in Korean are rejected.
+        boolean isGenericLoc = locStr.isBlank() || GENERIC_LOCATION_PATTERN.matcher(locStr.trim()).matches();
+        if (!isGenericLoc) {
+            return false;
+        }
         if (KR_LOC_PATTERN.matcher(job.title()).find()) {
             return true;
         }
         if (countHangulChars(cleanedBody) >= MIN_HANGUL_CHARS_FOR_KOREA) {
             return true;
         }
-        boolean isGenericLoc = locStr.isBlank() || GENERIC_LOCATION_PATTERN.matcher(locStr.trim()).matches();
-        return isGenericLoc && cleanedBody != null && KR_LOC_PATTERN.matcher(cleanedBody).find();
+        return cleanedBody != null && KR_LOC_PATTERN.matcher(cleanedBody).find();
     }
 
     public JobDomain classifyJobDomain(String title, String department) {

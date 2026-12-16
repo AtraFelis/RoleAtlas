@@ -27,10 +27,25 @@ class JobMetadataClassifierTest {
                 "3", "Software Engineer", List.of("Remote"), "Engineering",
                 "https://example.com/3", "This remote position is based in South Korea for APAC customers.", false, null
         );
+        FetchedAtsJob tokyoKoreanTextJob = new FetchedAtsJob(
+                "4", "백엔드 개발자 (Tokyo)", List.of("Tokyo, Japan"), "Engineering",
+                "https://example.com/4", "주요 업무: 일본 도쿄 오피스에서 Java 및 Spring Boot 기반 백엔드 서비스를 개발하고 운영합니다.", false, null
+        );
+        FetchedAtsJob genericHangulJob = new FetchedAtsJob(
+                "5", "백엔드 개발자", List.of("재택근무"), "Engineering",
+                "https://example.com/5", "주요 업무: Java 및 Spring Boot 기반 결제 API 서버를 설계하고 운영합니다.", false, null
+        );
+        FetchedAtsJob multiLocationIncludingSeoul = new FetchedAtsJob(
+                "6", "Backend Engineer", List.of("Tokyo, Japan", "Seoul, South Korea"), "Engineering",
+                "https://example.com/6", "Build backend APIs for APAC regions.", false, null
+        );
 
         assertThat(classifier.isKoreaPosting(seoulJob, seoulJob.rawBody())).isTrue();
         assertThat(classifier.isKoreaPosting(sfJobWithSeoulMention, sfJobWithSeoulMention.rawBody())).isFalse();
         assertThat(classifier.isKoreaPosting(remoteKoreaJob, remoteKoreaJob.rawBody())).isTrue();
+        assertThat(classifier.isKoreaPosting(tokyoKoreanTextJob, tokyoKoreanTextJob.rawBody())).isFalse();
+        assertThat(classifier.isKoreaPosting(genericHangulJob, genericHangulJob.rawBody())).isTrue();
+        assertThat(classifier.isKoreaPosting(multiLocationIncludingSeoul, multiLocationIncludingSeoul.rawBody())).isTrue();
     }
 
     @Test

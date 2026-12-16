@@ -485,6 +485,56 @@ class AtsCollectorPipelineIntegrationTest extends PostgresIntegrationTestBase {
     }
 
     @Test
+    void liveListingFailingBodyOrLocationFilterIsNotFalselyClosed() {
+        Instant now = Instant.now();
+        atsCompanySourceRepository.save(
+                new AtsCompanySource(AtsType.GREENHOUSE, "filter-gh", "Filter Corp", CompanyType.PRIVATE_PUBLIC_ATS, false, true, now)
+        );
+
+        ROUTES.put("/v1/boards/filter-gh/jobs", MockResponse.ok("""
+                {
+                  "jobs": [
+                    {
+                      "id": 777,
+                      "title": "Backend Engineer",
+                      "absolute_url": "https://boards.greenhouse.io/filter-gh/jobs/777",
+                      "location": {"name": "Seoul, South Korea"},
+                      "departments": [{"name": "Core"}],
+                      "content": "<p>주요 업무: Java 21 및 Spring Boot 기반 핵심 API 서버 개발과 PostgreSQL 운영을 담당합니다.</p>"
+                    }
+                  ]
+                }
+                """));
+
+        atsCollectorService.collectAllEnabledBoards();
+        JobPosting created = jobPostingRepository.findAll().getFirst();
+        assertThat(created.getStatus()).isEqualTo(PostingStatus.OPEN);
+
+        // Next run still returns job 777, but body is temporarily empty/image-only -> must NOT mark CLOSED
+        ROUTES.put("/v1/boards/filter-gh/jobs", MockResponse.ok("""
+                {
+                  "jobs": [
+                    {
+                      "id": 777,
+                      "title": "Backend Engineer",
+                      "absolute_url": "https://boards.greenhouse.io/filter-gh/jobs/777",
+                      "location": {"name": "Seoul, South Korea"},
+                      "departments": [{"name": "Core"}],
+                      "content": "<div><img src='https://cdn.filter.kr/temp.png' /></div>"
+                    }
+                  ]
+                }
+                """));
+
+        CollectionRunResult secondRun = atsCollectorService.collectAllEnabledBoards();
+        assertThat(secondRun.closedCount()).isZero();
+
+        JobPosting afterTempEmpty = jobPostingRepository.findById(created.getId()).orElseThrow();
+        assertThat(afterTempEmpty.getStatus()).isEqualTo(PostingStatus.OPEN);
+        assertThat(afterTempEmpty.getClosedAt()).isNull();
+    }
+
+    @Test
     void batchOrchestratorRecordsBatchRunAndRespectsPostgresAdvisoryLock() throws Exception {
         Instant now = Instant.now();
         atsCompanySourceRepository.save(

@@ -122,6 +122,11 @@ public class AtsCollectorService {
                 if (rawJob.externalJobId() == null || rawJob.externalJobId().isBlank()) {
                     continue;
                 }
+                String externalJobId = rawJob.externalJobId().trim();
+                // Track every live external job ID present in the feed before filtering
+                // so a still-live listing that fails body/location filters is not falsely closed.
+                seenExternalIds.add(externalJobId);
+
                 String cleanedBody = htmlTextCleaner.clean(rawJob.rawBody(), rawJob.htmlBody());
                 if (!metadataClassifier.hasUsableTextBody(cleanedBody)) {
                     continue;
@@ -143,7 +148,7 @@ public class AtsCollectorService {
                 CollectedJobCandidate candidate = new CollectedJobCandidate(
                         source.getAtsType(),
                         source.getBoardToken(),
-                        rawJob.externalJobId(),
+                        externalJobId,
                         rawJob.sourceUrl(),
                         source.getCompanyName(),
                         source.getCompanyType(),
@@ -158,7 +163,6 @@ public class AtsCollectorService {
                 );
 
                 DedupOutcome outcome = deduplicationService.upsertCollectedJob(candidate, boardNow);
-                seenExternalIds.add(rawJob.externalJobId());
                 koreaStored++;
 
                 switch (outcome.action()) {
