@@ -1,0 +1,57 @@
+# RoleAtlas MVP 구현 실행 계획
+
+목표: 확정된 기능 명세 3종([공고 파이프라인](../../specs/job-pipeline.md), [수요 집계](../../specs/demand-aggregation.md), [대시보드·근거 조회](../../specs/role-dashboard-evidence.md)), 핵심 ADR 3건([0001](../../decisions/0001-job-posting-sources.md), [0002](../../decisions/0002-free-tier-tech-stack.md), [0003](../../decisions/0003-language-and-framework.md))과 통합 기술 설계 2건([수집·정제·집계 파이프라인](../../design-docs/mvp-data-pipeline.md), [조회 API·대시보드 및 배포 경계](../../design-docs/mvp-api-dashboard.md))을 4개의 수직 PR 단계로 나누어 구현·검증한다.
+
+제외 범위: `INT-009`(경력·민간/공공 필터 및 알리오 연동), `INT-011`~`INT-016`(추이·연관·비교·로그인/개인 역량 분석 등), Next.js SSR, `Spring Batch`, Python 분리 워커, 자동 유료 LLM 폴백 및 자동 Ollama 전환, 미확인 출처의 원문 문장·본문 DB 영구 저장.
+
+완료 조건: 각 단계별 PR이 로컬·원격 검증(문서 검사 + Gradle/프런트 테스트 + `chatgpt-codex-connector` + 별도 세션 독립 리뷰 + 사용자 병합 승인)을 통과해 `main`에 반영되고, Docker Compose 환경에서 공개 ATS 3종 수집 → 멀티 LLM 추출 → 6개월 수요 집계 → 무로그인 대시보드·근거 1:1 조회가 종단 동작한다.
+
+## 사전 확인 (2026-12-16 KST 완료)
+
+- **설계 기본값 및 백엔드 의존성 도입 승인 완료**: 대표 IT 직무 축 10종(`BACKEND`, `FRONTEND`, `FULLSTACK`, `MOBILE`, `DATA_AI_ML`, `DEVOPS_INFRA`, `SECURITY`, `QA_TEST`, `EMBEDDED_GAME`, `OTHER`), 6개월 집계 기준일(`COALESCE(published_at, first_seen_at)`), 배치 주기(매일 KST 03:00), 대표 직무 기본값(최다 공고 직무), 백엔드 의존성(Java 21 · Spring Boot `4.2.0` · Spring AI `2.1.0` · Flyway · PostgreSQL JDBC · `Jsoup` · Testcontainers).
+- **Context7 공식 문서 확인 완료**:
+  - Spring Boot `4.2.0` Gradle 플러그인(`id 'org.springframework.boot' version '4.2.0'`), 모듈화 스타터(`spring-boot-starter-webmvc`, `spring-boot-starter-restclient`, `spring-boot-starter-flyway` + `flyway-database-postgresql`, `spring-boot-starter-data-jpa`, `spring-boot-starter-validation`, `spring-boot-starter-actuator`).
+  - Spring AI `2.1.0` BOM(`org.springframework.ai:spring-ai-bom:2.1.0`) 및 4종 공급자 스타터(`spring-ai-starter-model-google-genai`, `spring-ai-starter-model-openai`, `spring-ai-starter-model-anthropic`, `spring-ai-starter-model-ollama`), `spring.ai.retry.max-attempts=1` · `spring.ai.retry.on-client-errors=false` · `spring.ai.anthropic.max-retries=0`.
+- **로컬 WSL 환경 점검 결과 (해소 필요)**: Windows 호스트에는 `jdk-21`과 Docker Desktop이 설치되어 있으나, WSL Ubuntu에는 Linux JDK 21과 Docker WSL2 통합이 활성화되어 있지 않다. 1단계 백엔드 빌드·테스트 실행 전에 WSL Linux JDK 21 준비 및 Docker Desktop WSL2 연동 상태를 확인한다.
+
+## 진행 순서
+
+- [ ] **Phase 0 · 로컬 개발 환경 준비**: WSL Ubuntu에 Linux JDK 21(Gradle Wrapper 빌드용) 및 Docker WSL2 연동(PostgreSQL · Testcontainers 실행용) 확인. 검증: `java -version`, `docker compose version`.
+- [ ] **Phase 1 · 백엔드 기반 + PostgreSQL(Flyway V1) + 공개 ATS 3종 수집 배치 (`PR A`)**:
+  - `docker-compose.yml`(PostgreSQL + 백엔드 서비스 뼈대), `backend/` Gradle(Java 21 · Spring Boot `4.2.0`) 스캐폴드, `.gitignore`에 Java/Gradle 산출물(`.gradle/`, `build/`) 반영.
+  - Flyway `V1__init_schema.sql`(설계 9개 테이블 + `ats_company_sources` 26개사 화이트리스트 시드 + 초기 `skills`/`skill_aliases` 사전).
+  - Greenhouse · Lever · Ashby `RestClient` 커넥터, 국내 IT·텍스트 필터, 후보 키(`dedup_candidate_key`) + 주요 업무 핑거프린트(`responsibilities_fingerprint`) 중복 제거, 메모리 내 HTML 정제(`Jsoup`)·PII 마스킹, 마감(`CLOSED`) 상태 갱신.
+  - 검증: `./gradlew test`(수집·중복 제거·PII 마스킹 단위 테스트 + WireMock/Testcontainers PostgreSQL 통합 테스트), `node scripts/check-docs.mjs`.
+- [ ] **Phase 2 · `Spring AI 2.1` 멀티 LLM 추출 + `429` 중단/재개 + 정규화·분류·6개월 집계 (`PR B`)**:
+  - `roleatlas.llm.provider` 단일 활성 `ChatClient` 구성(`google-genai` / `openai` / `anthropic` / `ollama`), 프롬프트 인젝션 방어 구분자 + `useProviderStructuredOutput()` 구조화 추출 + 원문 대조 검증(grounding check) + 미확인 출처 원문 문장·본문 DB 미저장 강제.
+  - `429` 분기 제어(RPM 백오프 최대 2회 / RPD 즉시 `PAUSED_RATE_LIMIT` 중단·익일 재개, 자동 유료 과금·자동 Ollama 전환 금지).
+  - 기술 정규화(`skills`/`skill_aliases`) + 10종 대표 직무 분류 + 최근 6개월 누적 수요 집계 SQL(`role_summary_snapshots`, `role_item_demand_snapshots`).
+  - 검증: Mock `ChatModel` + Testcontainers PostgreSQL 통합 테스트(명세 파이프라인 사례 1~5, 집계 사례 1~5, `429` 중단·재개 및 Ollama 자동 미전환 검증) + 실측 공고 20~30건 샘플로 기본 LLM 공급자 품질·속도 평가.
+- [ ] **Phase 3 · 무로그인 조회 REST API (`PR C`)**:
+  - `GET /api/v1/roles`, `GET /api/v1/roles/{roleCode}/demand`, `GET /api/v1/roles/{roleCode}/items/{skillId}/evidence`, `GET /api/v1/health`.
+  - 집계 수치와 근거 `totalCount` 1:1 정합성, `ALL` 보기에서 필수+우대 동시 공고 1행 통합, 빈 직무(`percentage: null`) 및 `CLOSED`/`UNAVAILABLE` 응답 검증.
+  - 검증: Spring MockMvc + Testcontainers PostgreSQL 통합 테스트(대시보드·근거 명세 사례 1~6 API 계약 검증).
+- [ ] **Phase 4 · 프런트엔드 SPA (`frontend/`) + Nginx Docker 통합 (`PR D`)**:
+  - *(착수 전 프런트엔드 신규 라이브러리 도입 승인 및 [디자인 가이드](../../DESIGN.md) 시안 정리 확인)*
+  - React + TypeScript + Vite 8 SPA 구현(무로그인 첫 방문 대표 직무, `localStorage` 직무 복원, 전체·필수·우대 전환, 표본 구성·갱신 시점 표기, 근거 패널·마감/삭제 배지, 반응형·키보드 접근성).
+  - Nginx 정적 서빙 + `/api/*` 프록시 `docker-compose.yml` 통합 및 백엔드/프런트 CI 검사 확장(하네스 CI 변경 시 별도 착수 승인).
+  - 검증: 프런트 타입 검사·린트·빌드·컴포넌트 테스트 + Docker Compose 종단 기동 확인 + 외부 공개 전 공개 ATS 3종 제3자 재사용 약관 최종 확인.
+
+## 진행 기록
+
+| 날짜 | 완료한 작업 | 검증 명령과 실제 결과 |
+| --- | --- | --- |
+| 2026-12-16 | 설계 기본값·백엔드 의존성 사용자 승인 확인, Context7으로 Spring Boot `4.2.0`·Spring AI `2.1.0` 공식 문서 조회, WSL 로컬 도구 점검 및 MVP 4단계 구현 실행 계획 작성 | `npx ctx7@latest` 공식 문서 확인 완료, WSL 내 Linux `java`·`docker` 미설치 확인(Windows 호스트에만 `jdk-21`·Docker Desktop 존재), `node scripts/check-docs.mjs` 통과(Markdown 61개 · 개별 기획 16개 · 기능 명세 3개 · 프로젝트 스킬 7개) |
+
+## 검증 기록
+
+| 확인 항목 | 결과 |
+| --- | --- |
+| Context7 공식 문서 확인 (Spring Boot `4.2.0` · Spring AI `2.1.0`) | `spring-boot-starter-webmvc`, `spring-boot-starter-restclient`, `spring-boot-starter-flyway`, `spring-ai-bom:2.1.0`, 4종 모델 스타터 및 `spring.ai.retry`·`spring.ai.anthropic.max-retries` 확인 완료 |
+| 실행 계획 문서 연결 및 목차 검증 | `node scripts/check-docs.mjs` 통과 (`Markdown 61개 · 개별 기획 16개 · 기능 명세 3개 · 프로젝트 스킬 7개`) |
+
+## 다음 작업자에게
+
+- 먼저 Phase 0(WSL Linux JDK 21 및 Docker Desktop WSL2 연동)을 확인한 뒤 Phase 1(`backend/` 스캐폴드 + Flyway V1 + 공개 ATS 3종 수집 배치)부터 착수한다.
+- 모든 `code` PR은 변경 규모가 커서 소규모 면제 대상이 아니므로, 전체 테스트·원격 CI·`chatgpt-codex-connector` 확인·별도 세션 독립 리뷰(`claude-sonnet-5-5-medium` 우선)·별도 사용자 병합 승인을 거친다.
+- 외부 공개 배포 전까지 공개 ATS 3종 제3자 재사용 약관 확인, 기본 LLM 공급자(20~30건 샘플 평가), 호스팅 서버 벤더 선정을 마무리한다.
