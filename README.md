@@ -1,6 +1,6 @@
 # RoleAtlas
 
-신입·인턴 지원자가 관심 직무의 채용 공고를 바탕으로 어떤 기술과 역량부터 준비할지 판단할 수 있도록 돕는 서비스다. 현재는 제품 기획 단계다.
+IT/개발 취준생과 구직자가 관심 직무의 채용 공고를 바탕으로 어떤 기술과 역량부터 준비할지 판단할 수 있도록 돕는 서비스다. 현재는 MVP 기능 명세와 핵심 기술 결정([ADR 0001](docs/decisions/0001-job-posting-sources.md)·[0002](docs/decisions/0002-free-tier-tech-stack.md))까지 확정된 단계다.
 
 **[제품 방향](intent.md) · [개별 기획 목록](docs/intents/README.md) · [확정된 기능 확인](docs/specs/README.md) · [에이전트 작업 지침](AGENTS.md) · [문서와 설계 구조](ARCHITECTURE.md)**
 
@@ -34,4 +34,4 @@ node --test scripts/check-docs.test.mjs
 
 - [진행 중인 실행 계획](docs/exec-plans/active/)에서 마지막 검증과 다음 작업을 확인한다.
 - [결정 기록](docs/decisions/README.md)과 [기술 설계](docs/design-docs/README.md)에서 변경에 영향을 주는 근거를 확인한다.
-- [화면 시안](docs/DESIGN.md)은 예시 데이터로 만든 HTML이다. 제품 실행 환경과 기술 스택은 아직 정하지 않았다.
+- [화면 시안](docs/DESIGN.md)은 예시 데이터로 만든 HTML이다. 공고 출처와 인프라·DB 방향은 [결정 기록](docs/decisions/README.md)에서 확정했고 언어·프레임워크는 후속 ADR로 정한다.
