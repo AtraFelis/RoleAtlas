@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { checkPullRequest, evaluate } from './check-review.mjs';
+import { checkPullRequest, evaluate, isSmallCodeWaivable } from './check-review.mjs';
 
 const head = 'a'.repeat(40);
 const base = 'b'.repeat(40);
@@ -288,4 +288,75 @@ test('1인 운영에서 계정·저장소·CI·리뷰 차단 조건을 우회할
   input.pr.head.repo = { full_name: 'other/RoleAtlas' }; denied();
   input.pr.head.repo = input.pr.base.repo;
   input.pr.user = { id: 7, type: 'User' }; denied();
+});
+
+test('소규모 일반 실행 코드는 하네스·CI 제외와 파일·줄 수 상한을 충족할 때만 사용자 선택으로 독립 리뷰를 면제한다', () => {
+  const small = soloCase('.gitignore');
+  small.input.files = [{ filename: '.gitignore', status: 'modified', additions: 3, deletions: 0, changes: 3 }];
+  const waivedApproval = { ...small.approval, skipIndependentReview: true, skipReason: '사용자 직접 검토 후 단독 승인' };
+  assert.equal(isSmallCodeWaivable(small.input.files), true);
+  assert.deepEqual(checkPullRequest('9', small.run, { approval: waivedApproval }), []);
+
+  // Multi-account mode also honors valid small-code waiver from trusted user, while blocking invalid waivers.
+  const multi = sample({}, '.gitignore');
+  multi.files = [{ filename: '.gitignore', status: 'modified', additions: 3, deletions: 0, changes: 3 }];
+  multi.reviews = [review(3, { base, verdict: 'approve-merge', skipIndependentReview: true, skipReason: '직접 검토 완료' })];
+  assert.deepEqual(evaluate(multi, policy), []);
+  multi.reviews = [review(3, { base, verdict: 'approve-merge', skipIndependentReview: true, skipReason: ' ' })];
+  blocked(multi);
+
+  // Boundary: 2 files and 30 changed lines pass.
+  small.input.files = [
+    { filename: '.gitignore', status: 'modified', additions: 10, deletions: 5, changes: 15 },
+    { filename: 'backend/App.java', status: 'modified', additions: 10, deletions: 5, changes: 15 },
+  ];
+  small.input.pr.changed_files = 2;
+  assert.deepEqual(checkPullRequest('9', small.run, { approval: waivedApproval }), []);
+
+  // Exceeding 30 changed lines or 2 files requires independent review.
+  small.input.files[1] = { filename: 'backend/App.java', status: 'modified', additions: 11, deletions: 5, changes: 16 };
+  assert.ok(checkPullRequest('9', small.run, { approval: waivedApproval }).length);
+
+  small.input.files = [
+    { filename: 'a.txt', status: 'modified', additions: 1, deletions: 0, changes: 1 },
+    { filename: 'b.txt', status: 'modified', additions: 1, deletions: 0, changes: 1 },
+    { filename: 'c.txt', status: 'modified', additions: 1, deletions: 0, changes: 1 },
+  ];
+  small.input.pr.changed_files = 3;
+  assert.ok(checkPullRequest('9', small.run, { approval: waivedApproval }).length);
+
+  // Harness scripts, hooks, CI, and renames from protected paths are never waivable even at 1 line.
+  small.input.pr.changed_files = 1;
+  for (const file of [
+    { filename: 'scripts/check-review.mjs', status: 'modified', additions: 1, deletions: 0, changes: 1 },
+    { filename: '.githooks/pre-commit', status: 'modified', additions: 1, deletions: 0, changes: 1 },
+    { filename: '.github/workflows/harness.yml', status: 'modified', additions: 1, deletions: 0, changes: 1 },
+    { filename: 'README.md', previous_filename: 'scripts/check-docs.mjs', status: 'renamed', additions: 1, deletions: 0, changes: 1 },
+  ]) {
+    small.input.files = [file];
+    assert.equal(isSmallCodeWaivable(small.input.files), false);
+    assert.ok(checkPullRequest('9', small.run, { approval: waivedApproval }).length);
+  }
+
+  // Binary 0-line changes, missing line counts, mismatched changes, blank reason, or CI/hold failures are blocked.
+  for (const badFiles of [
+    [{ filename: 'blob.bin', status: 'added', additions: 0, deletions: 0, changes: 0 }],
+    [{ filename: '.gitignore', status: 'modified' }],
+    [{ filename: '.gitignore', status: 'modified', additions: 2, deletions: 0, changes: 3 }],
+    [
+      { filename: '.gitignore', status: 'modified', additions: 2, deletions: 0, changes: 2 },
+      { filename: 'sneaky.bin', status: 'added', additions: 0, deletions: 0, changes: 0 },
+    ],
+  ]) {
+    small.input.files = badFiles;
+    small.input.pr.changed_files = badFiles.length;
+    assert.ok(checkPullRequest('9', small.run, { approval: waivedApproval }).length);
+  }
+
+  small.input.files = [{ filename: '.gitignore', status: 'modified', additions: 2, deletions: 0, changes: 2 }];
+  small.input.pr.changed_files = 1;
+  assert.ok(checkPullRequest('9', small.run, { approval: { ...waivedApproval, skipReason: '' } }).length);
+  assert.ok(checkPullRequest('9', small.run, { approval: { ...waivedApproval, skipIndependentReview: false } }).length);
+  small.input.workflow.conclusion = 'failure';
+  assert.ok(checkPullRequest('9', small.run, { approval: waivedApproval }).length);
 });
