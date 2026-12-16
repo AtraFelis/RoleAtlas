@@ -1,6 +1,6 @@
 # RoleAtlas 제품 방향
 
-**현재 단계는 MVP 기능 명세 및 핵심 ADR(출처·인프라) 확정 완료(언어·프레임워크 결정 및 설계 전)이다.** [개별 아이디어와 논의 상태](docs/intents/README.md)에서 채택·보류 항목을 관리하며, 채택 기획 9건은 [기능 명세](docs/specs/README.md)로 작성했다.
+**현재 단계는 MVP 기능 명세 및 핵심 ADR 3건(출처·인프라·언어/프레임워크) 확정 완료(통합 기술 설계 전)이다.** [개별 아이디어와 논의 상태](docs/intents/README.md)에서 채택·보류 항목을 관리하며, 채택 기획 9건은 [기능 명세](docs/specs/README.md)로 작성했다.
 
 ## 해결하고 싶은 문제
 
@@ -52,4 +52,4 @@
 
 ## 다음 단계
 
-채택한 기획 9건의 세부 동작과 확인 기준은 [기능 명세](docs/specs/README.md)에, 공고 출처와 무료 인프라·DB 방향은 [기술 결정 기록](docs/decisions/README.md)에 확정되어 있다. 다음 단계는 백엔드·프런트엔드 언어·프레임워크 결정(`ADR 0003`)을 마친 뒤 [기술 설계](docs/design-docs/README.md)로 이어 가는 것이다.
+채택한 기획 9건의 세부 동작과 확인 기준은 [기능 명세](docs/specs/README.md)에, 공고 출처·무료 인프라·언어/프레임워크 방향은 [기술 결정 기록](docs/decisions/README.md)에 확정되어 있다. 다음 단계는 확정된 ADR `0001`~`0003`과 기능 명세를 연결해 [기술 설계](docs/design-docs/README.md)를 작성하는 것이다.

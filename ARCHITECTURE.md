@@ -1,6 +1,6 @@
 # 프로젝트 구조
 
-현재 정해진 구조는 기획을 기록하고 개발 작업을 이어 가는 방법이다. 서비스 구성 요소와 배포 방식은 아직 미정이다.
+현재 저장소는 기획·명세·핵심 기술 결정([ADR 0001](docs/decisions/0001-job-posting-sources.md)~[0003](docs/decisions/0003-language-and-framework.md))을 확정하고 통합 기술 설계로 넘어가는 단계다. 애플리케이션 코드는 아직 추가하지 않았고, 최종 호스팅 벤더는 배포 전 미결이다.
 
 ## 폴더 구조
 
@@ -48,6 +48,19 @@ RoleAtlas/
 | 결과를 어떻게 확인할까? | [품질 가이드](docs/QUALITY.md) | 명세의 확인 기준과 실제 검증 결과 |
 
 기술 결정이 설계에 영향을 주면 설계에서 해당 ADR로 연결한다. 핵심 기술이나 시스템 경계가 승인된 뒤 이 문서에 구성 요소, 책임, 의존 방향과 결정 링크를 추가한다.
+
+## 확정된 시스템 경계 (ADR 0001~0003)
+
+구현 시 단일 저장소 안에 `backend/`, `frontend/`, `docker-compose.yml`을 추가하며, 확정된 구성 요소와 의존 방향은 다음과 같다.
+
+| 구성 요소 | 책임 | 근거 결정 |
+| --- | --- | --- |
+| 공고 수집 커넥터 (`RestClient`) | 해외 공개 ATS 3종(Greenhouse·Lever·Ashby)에서 국내 IT 전체 공고 수집·정제·6개월 누적 | [ADR 0001](docs/decisions/0001-job-posting-sources.md), [ADR 0003](docs/decisions/0003-language-and-framework.md) |
+| 단일 백엔드 (Java 21 LTS + Spring Boot) | 조회 REST API + `@Scheduled`·DB 체크포인트 배치 + **Spring AI** 멀티 LLM 어댑터(`429` 중단·재개) | [ADR 0002](docs/decisions/0002-free-tier-tech-stack.md), [ADR 0003](docs/decisions/0003-language-and-framework.md) |
+| 저장소 (Docker PostgreSQL + Flyway) | 공고·메타데이터·정규화 기술·직무 집계·체크포인트 저장(미확인 출처 원문 문장 미저장) | [ADR 0001](docs/decisions/0001-job-posting-sources.md), [ADR 0002](docs/decisions/0002-free-tier-tech-stack.md), [ADR 0003](docs/decisions/0003-language-and-framework.md) |
+| 프런트엔드 (React + TypeScript + Vite SPA) | 무로그인 직무 대시보드·표본 구성·근거 조회(정적 빌드 서빙, 추가 Node SSR 서버 없음) | [ADR 0003](docs/decisions/0003-language-and-framework.md) |
+
+의존 방향: `프런트엔드(SPA)` → `Spring Boot 조회 API` → `PostgreSQL` ← `Spring Boot 배치(@Scheduled · RestClient · Spring AI)` → `공개 ATS 3종 / 멀티 LLM 공급자`.
 
 ## 변경 예시
 

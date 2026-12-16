@@ -9,14 +9,13 @@
 - **MVP 방향 확정 및 실측 조정 (2026-12-15 · 2026-12-16 KST)**: [제품 방향](../../../intent.md)에 대상과 공개 범위(IT/개발 취준생·구직자 대상 외부 공개 웹 서비스), 대상 직군과 공고 범위(IT/개발 기술 직군 전반의 국내 전체 공고 수집 + 경력 구분·기업 유형 메타 보존), 첫 방문 핵심 흐름(무로그인 직무 선택 → 기술·역량 순위·필수/우대 비율·표본 구성 확인 → 실제 공고 근거·링크 조회, 미확인 출처 원문 문장 미저장), 공고 데이터·운영 제약(허용 공개 출처 주기적 배치, 사실과 해석 구분, 월 0원 1인 운영, 초기 무로그인)을 확정했다.
 - **개별 기획 채택 9개 · 보류 7개**: [개별 기획 목록](../../intents/README.md)에서 9개 기획(`INT-001`~`INT-008`, `INT-010`)을 `accepted/`로 이동하고 결정 기록을 남겼다. 7개 기획(`INT-009`, `INT-011`~`INT-016`)은 MVP에서 제외해 `draft/`에 유지했다(`INT-009`는 경력·민간/공공 필터와 알리오 후속 연동을, `INT-014`는 추후 로그인 도입 시 함께 추가).
 - **MVP 기능 명세 작성 및 정합성 반영 (2026-12-15 · 2026-12-16 KST)**: 채택된 9개 기획을 [기능 명세](../../specs/README.md) 3개(공고 수집·정제 파이프라인, 수요 집계, 대시보드·근거 조회)로 작성하고, ADR `0001` 실측 확정(국내 IT 전체 공고 확장·표본 구성 표기·원문 문장 미저장 안전선)을 반영했다. 설계와 구현은 아직 시작하지 않았다.
-- **핵심 ADR 2건 채택 및 공고 출처 실측 확정 (2026-12-16 KST)**: [0001 공고 출처](../../decisions/0001-job-posting-sources.md)(4갈래 실측·재검토 완료 후 해외 공개 ATS 3종에서 경력 구분 없는 국내 IT 전체 공고 수집·6개월 누적, 경력·기업유형 메타 보존, 대시보드 표본 구성 표기, 미확인 출처 원문 문장 미저장, 알리오 `15125273`은 `INT-009` 후속 연동, 고용24·국내 포털/ATS·대형 플랫폼 크롤링 제외)와 [0002 기술 스택](../../decisions/0002-free-tier-tech-stack.md)(Docker 기반 PostgreSQL 직접 호스팅 + 외부 무료/보유 API·로컬 Qwen 교체형 LLM 어댑터, 월 0원 한도 중단/재개, 호스팅 벤더·언어/프레임워크 별도 결정)을 확정했다.
-- **하네스 및 저장소 기반**: [이전 완료 계획](../completed/harness.md), [하네스 경량화 완료 계획](../completed/harness-lightweight.md)(PR #5), `.gitignore` 반영(PR #4), Context7 공식 문서 확인 규칙(PR #6), 병합 전 `chatgpt-codex-connector` 리뷰 확인 규칙 및 ADR `0002` 비용 정책 정합성 수정(PR #12)이 `main`에 반영되어 있다.
+- **핵심 ADR 3건 채택 완료 (2026-12-16 KST)**: [0001 공고 출처](../../decisions/0001-job-posting-sources.md)(4갈래 실측·재검토 완료 후 해외 공개 ATS 3종에서 경력 구분 없는 국내 IT 전체 공고 수집·6개월 누적, 경력·기업유형 메타 보존, 대시보드 표본 구성 표기, 미확인 출처 원문 문장 미저장, 알리오 `15125273`은 `INT-009` 후속 연동, 고용24·국내 포털/ATS·대형 플랫폼 크롤링 제외), [0002 기술 스택](../../decisions/0002-free-tier-tech-stack.md)(Docker 기반 PostgreSQL 직접 호스팅 + 외부 무료/보유 API·로컬 Qwen 교체형 멀티 LLM 어댑터, 월 0원 한도 중단/재개, 호스팅 벤더 배포 전 미결), [0003 언어·프레임워크](../../decisions/0003-language-and-framework.md)(Java 21 LTS + Spring Boot 단일 백엔드 · `@Scheduled`/DB 체크포인트 배치 · Spring AI 멀티 LLM · `RestClient` ATS 수집 · Gradle/JPA/Flyway + React·TypeScript·Vite SPA 정적 빌드, 단일 저장소 `backend/`·`frontend/` 구성)을 확정했다.
+- **하네스 및 저장소 기반**: [이전 완료 계획](../completed/harness.md), [하네스 경량화 완료 계획](../completed/harness-lightweight.md)(PR #5), `.gitignore` 반영(PR #4), Context7 공식 문서 확인 규칙(PR #6), 병합 전 `chatgpt-codex-connector` 리뷰 확인 규칙 및 ADR `0002` 비용 정책 정합성 수정(PR #12), `$roleatlas-doc-sync` 스킬 추가(PR #14) 및 문서 검사기 7개 스킬·자동 검증 확장(PR #15)이 `main`에 반영되어 있다.
 
 ## 다음 단계
 
-1. **언어·프레임워크 결정 (`0003` ADR)**: 백엔드(API·주기적 배치)와 프런트엔드(대시보드)의 언어·프레임워크를 선정해 [ADR](../../decisions/README.md)로 기록한다.
-2. **통합 기술 설계 (`docs/design-docs/`)**: [기능 명세](../../specs/README.md) 3개와 ADR `0001`~`0003`을 연결해 PostgreSQL 스키마(경력 구분·출처/기업 유형 메타 포함), 해외 공개 ATS 3종 수집·정제 커넥터, 멀티 LLM 어댑터, 집계·대시보드 API 계약을 설계한다.
-3. **기존 화면 시안 정리 및 MVP 구현 착수**: `.stitch/` 등 로컬 시안 작업물은 명세와 실제 데이터 계약에 맞춰 참조하고, 수집 배치부터 가동해 6개월 누적 표본을 축적한다.
+1. **통합 기술 설계 (`docs/design-docs/`)**: [기능 명세](../../specs/README.md) 3개와 ADR `0001`~`0003`을 연결해 PostgreSQL 스키마(경력 구분·출처/기업 유형 메타·배치 체크포인트 포함), 해외 공개 ATS 3종 `RestClient` 커넥터, `Spring AI` 멀티 LLM 및 `429` 중단/재개 제어, 집계·대시보드 REST API 계약과 프런트엔드 화면 흐름을 설계한다.
+2. **기존 화면 시안 정리 및 MVP 구현 착수**: `.stitch/` 등 로컬 시안 작업물은 명세와 실제 데이터 계약에 맞춰 참조하고, `backend/` 수집 배치부터 가동해 6개월 누적 표본을 축적한다.
 
 ## 진행 기록
 
@@ -29,6 +28,8 @@
 | 2026-12-16 | ADR `0001`(공고 출처)과 `0002`(기술 스택) 사용자 결정을 확정해 기록하고 결정 목차를 갱신했다. | `node scripts/check-docs.mjs` 통과(Markdown 56개 · 개별 기획 16개 · 기능 명세 3개 · 프로젝트 스킬 6개) |
 | 2026-12-16 | PR #12로 병합 전 `chatgpt-codex-connector` 리뷰 확인 규칙과 ADR `0002` 비용 정책 정합성을 `main`에 반영했다. | 원격 CI 통과 및 `main` 병합(`3b10e29`) |
 | 2026-12-16 | 공고 출처 4갈래 실측(공개 ATS 3종 98개, 고용24 신청 화면, 알리오 500건+상세 5건, 국내 포털·ATS 34곳) 및 인터뷰 재검토를 완료하고 ADR `0001` 최종안(해외 공개 ATS 3종 · 국내 IT 전체 공고 + 메타 보존, 알리오 `INT-009` 후속)과 `intent.md`·채택 기획·기능 명세 3종의 정합성을 일괄 동기화했다. | `node scripts/check-docs.mjs` 통과(Markdown 56개 · 개별 기획 16개 · 기능 명세 3개 · 프로젝트 스킬 6개) |
+| 2026-12-16 | `$roleatlas-doc-sync` 스킬 추가(PR #14) 및 문서 검사기 7개 스킬·자동 검증 확장(PR #15)을 `main`에 반영했다. | `node scripts/check-docs.mjs` 및 `node --test scripts/*.test.mjs` 통과(50/50), 원격 CI·독립 리뷰 통과 후 병합(`395df4b`) |
+| 2026-12-16 | ADR `0003`(언어·프레임워크: Java 21 LTS + Spring Boot 단일 백엔드 · `@Scheduled`·DB 체크포인트 · Spring AI · `RestClient` + React·TypeScript·Vite SPA)을 확정·작성하고 `README.md`·`intent.md`·`ARCHITECTURE.md`·결정 목차·선행 ADR·실행 계획을 일괄 동기화했다. | `node scripts/check-docs.mjs` 통과(Markdown 58개 · 개별 기획 16개 · 기능 명세 3개 · 프로젝트 스킬 7개) |
 
 ## 검증 기록
 
@@ -39,6 +40,7 @@
 | 기능 명세 3개 작성과 목차 연결 | `node scripts/check-docs.mjs` 통과(기능 명세 3개), 채택 기획 9건 직접 링크 확인 |
 | ADR `0001`·`0002` 채택 반영과 결정 목차 연결 | `node scripts/check-docs.mjs` 통과 (`Markdown 56개 · 개별 기획 16개 · 기능 명세 3개 · 프로젝트 스킬 6개`) |
 | 공고 출처 4갈래 실측 및 전 문서 정합성 동기화 | 해외 공개 ATS 215건(신입·인턴 18건), 고용24 개인회원 불가 확인, 알리오 500건(IT 후보 53건·키워드 9건), 국내 포털·ATS 34곳(Tier A 0곳) 실측 반영 및 `README`·`intent.md`·채택 기획·기능 명세 3종·ADR `0001` 일괄 정합성 점검, `node scripts/check-docs.mjs` 통과 |
+| ADR `0003` 언어·프레임워크 확정 및 문서 동기화 | Spring Boot `4.2.x` · Spring AI `2.1.x` · Java 21 LTS · Vite 8 공식 문서 확인, `0003-language-and-framework.md` 작성 및 `README`·`intent.md`·`ARCHITECTURE.md`·결정 목차·선행 ADR·실행 계획 동기화, `node scripts/check-docs.mjs` 통과 (`Markdown 58개 · 개별 기획 16개 · 기능 명세 3개 · 프로젝트 스킬 7개`) |
 
 ## 다음 작업자에게
 

@@ -12,3 +12,4 @@
 
 - [0001 · 국내 IT 공고 출처 선정](0001-job-posting-sources.md) — **채택 (해외 공개 ATS 3종 · 국내 IT 전체 공고 + 메타 보존, 알리오 INT-009 후속, 2026-12-16 KST 확정)**
 - [0002 · 1인 무료 수준 운영을 위한 기술 스택](0002-free-tier-tech-stack.md) — **채택 (Docker PostgreSQL 직접 호스팅 + 멀티 LLM 어댑터, 2026-12-16)**
+- [0003 · 백엔드·배치·프런트엔드 언어 및 프레임워크 선정](0003-language-and-framework.md) — **채택 (Java 21 LTS + Spring Boot 단일 백엔드 · `@Scheduled` + Spring AI · React/TypeScript/Vite SPA, 2026-12-16 KST 확정)**
