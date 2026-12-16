@@ -412,6 +412,7 @@ class AtsCollectorPipelineIntegrationTest extends PostgresIntegrationTestBase {
                 .findFirst().orElseThrow();
         assertThat(closedJob.getStatus()).isEqualTo(PostingStatus.CLOSED);
         assertThat(closedJob.getClosedAt()).isNotNull();
+        assertThat(closedJob.getExtractionStatus()).isEqualTo(ExtractionStatus.FAILED_FATAL);
 
         JobPosting modifiedJob = jobPostingRepository.findAll().stream()
                 .filter(p -> p.getOriginalTitle().equals("Backend Engineer"))

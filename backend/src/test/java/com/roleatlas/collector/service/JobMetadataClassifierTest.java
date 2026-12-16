@@ -47,6 +47,10 @@ class JobMetadataClassifierTest {
                 "8", "AI Research Engineer", List.of("대전"), "R&D",
                 "https://example.com/8", "Research and deploy deep learning models.", false, null
         );
+        FetchedAtsJob northKoreaNegative = new FetchedAtsJob(
+                "9", "Policy Analyst", List.of("North Korea"), "Policy",
+                "https://example.com/9", "Analyze regional policy developments.", false, null
+        );
 
         assertThat(classifier.isKoreaPosting(seoulJob, seoulJob.rawBody())).isTrue();
         assertThat(classifier.isKoreaPosting(sfJobWithSeoulMention, sfJobWithSeoulMention.rawBody())).isFalse();
@@ -56,6 +60,7 @@ class JobMetadataClassifierTest {
         assertThat(classifier.isKoreaPosting(multiLocationIncludingSeoul, multiLocationIncludingSeoul.rawBody())).isTrue();
         assertThat(classifier.isKoreaPosting(incheonWithoutCountry, incheonWithoutCountry.rawBody())).isTrue();
         assertThat(classifier.isKoreaPosting(daejeonHangul, daejeonHangul.rawBody())).isTrue();
+        assertThat(classifier.isKoreaPosting(northKoreaNegative, northKoreaNegative.rawBody())).isFalse();
     }
 
     @Test

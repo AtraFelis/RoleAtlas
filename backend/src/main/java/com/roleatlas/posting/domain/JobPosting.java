@@ -155,6 +155,9 @@ public class JobPosting {
         if (this.status == PostingStatus.CLOSED) {
             this.status = PostingStatus.OPEN;
             this.closedAt = null;
+            if (this.extractionStatus == ExtractionStatus.FAILED_FATAL) {
+                this.extractionStatus = ExtractionStatus.PENDING;
+            }
         }
         this.lastSeenAt = now;
         this.updatedAt = now;
@@ -175,6 +178,9 @@ public class JobPosting {
         if (this.status == PostingStatus.CLOSED) {
             this.status = PostingStatus.OPEN;
             this.closedAt = null;
+            if (this.extractionStatus == ExtractionStatus.FAILED_FATAL) {
+                this.extractionStatus = ExtractionStatus.PENDING;
+            }
         }
         this.lastSeenAt = now;
         this.updatedAt = now;
@@ -184,6 +190,9 @@ public class JobPosting {
         this.status = PostingStatus.CLOSED;
         if (this.closedAt == null) {
             this.closedAt = now;
+        }
+        if (this.extractionStatus == ExtractionStatus.PENDING) {
+            this.extractionStatus = ExtractionStatus.FAILED_FATAL;
         }
         this.updatedAt = now;
     }
