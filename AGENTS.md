@@ -47,6 +47,7 @@
 | 기술 선택지 비교와 결정 기록 | [$roleatlas-adr](.agents/skills/roleatlas-adr/SKILL.md) |
 | 구현 순서와 인수인계 관리 | [$roleatlas-exec-plan](.agents/skills/roleatlas-exec-plan/SKILL.md) |
 | 변경 결과와 문서 연결 검증 | [$roleatlas-verify](.agents/skills/roleatlas-verify/SKILL.md) |
+| 결정 변경 후 문서 전체 정합성 정리 | [$roleatlas-doc-sync](.agents/skills/roleatlas-doc-sync/SKILL.md) |
 
 자동으로 불러오지 못한 경우 위 링크에서 해당 지침을 직접 읽는다. 화면 작업은 [디자인 가이드](docs/DESIGN.md)를 참고한다.
 

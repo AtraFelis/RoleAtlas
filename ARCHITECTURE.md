@@ -28,7 +28,7 @@ RoleAtlas/
 │   ├── SECURITY.md
 │   └── GLOSSARY.md
 ├── .agents/
-│   └── skills/                 # 프로젝트 전용 스킬 6개
+│   └── skills/                 # 프로젝트 전용 스킬
 ├── scripts/
 │   ├── check-docs.mjs
 │   └── check-docs.test.mjs
