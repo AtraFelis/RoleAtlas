@@ -39,6 +39,14 @@ class JobMetadataClassifierTest {
                 "6", "Backend Engineer", List.of("Tokyo, Japan", "Seoul, South Korea"), "Engineering",
                 "https://example.com/6", "Build backend APIs for APAC regions.", false, null
         );
+        FetchedAtsJob incheonWithoutCountry = new FetchedAtsJob(
+                "7", "Backend Engineer", List.of("Incheon"), "Engineering",
+                "https://example.com/7", "Build logistics backend services with Java and PostgreSQL.", false, null
+        );
+        FetchedAtsJob daejeonHangul = new FetchedAtsJob(
+                "8", "AI Research Engineer", List.of("대전"), "R&D",
+                "https://example.com/8", "Research and deploy deep learning models.", false, null
+        );
 
         assertThat(classifier.isKoreaPosting(seoulJob, seoulJob.rawBody())).isTrue();
         assertThat(classifier.isKoreaPosting(sfJobWithSeoulMention, sfJobWithSeoulMention.rawBody())).isFalse();
@@ -46,6 +54,8 @@ class JobMetadataClassifierTest {
         assertThat(classifier.isKoreaPosting(tokyoKoreanTextJob, tokyoKoreanTextJob.rawBody())).isFalse();
         assertThat(classifier.isKoreaPosting(genericHangulJob, genericHangulJob.rawBody())).isTrue();
         assertThat(classifier.isKoreaPosting(multiLocationIncludingSeoul, multiLocationIncludingSeoul.rawBody())).isTrue();
+        assertThat(classifier.isKoreaPosting(incheonWithoutCountry, incheonWithoutCountry.rawBody())).isTrue();
+        assertThat(classifier.isKoreaPosting(daejeonHangul, daejeonHangul.rawBody())).isTrue();
     }
 
     @Test

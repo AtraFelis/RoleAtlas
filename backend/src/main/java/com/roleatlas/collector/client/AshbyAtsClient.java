@@ -44,11 +44,14 @@ public class AshbyAtsClient implements AtsClient {
             throw new IllegalStateException("Malformed Ashby response for board " + boardToken + ": missing jobs array");
         }
 
-        return response.jobs().stream()
-                .filter(Objects::nonNull)
-                .filter(j -> isNonBlank(j.id()))
-                .map(this::toFetchedJob)
-                .toList();
+        List<FetchedAtsJob> result = new ArrayList<>(response.jobs().size());
+        for (AshbyJob job : response.jobs()) {
+            if (job == null || !isNonBlank(job.id())) {
+                throw new IllegalStateException("Malformed Ashby response for board " + boardToken + ": job entry missing id");
+            }
+            result.add(toFetchedJob(job));
+        }
+        return List.copyOf(result);
     }
 
     private FetchedAtsJob toFetchedJob(AshbyJob job) {

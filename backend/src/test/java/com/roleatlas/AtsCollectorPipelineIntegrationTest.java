@@ -580,6 +580,25 @@ class AtsCollectorPipelineIntegrationTest extends PostgresIntegrationTestBase {
         JobPosting afterMalformed = jobPostingRepository.findById(posting.getId()).orElseThrow();
         assertThat(afterMalformed.getStatus()).isEqualTo(PostingStatus.OPEN);
         assertThat(afterMalformed.getClosedAt()).isNull();
+
+        // Fourth run returns HTTP 200 with a job entry missing "id" -> also treated as board failure, job stays OPEN
+        ROUTES.put("/v1/boards/resume-gh/jobs", MockResponse.ok("""
+                {
+                  "jobs": [
+                    {
+                      "title": "Backend Engineer without ID",
+                      "location": {"name": "Seoul"}
+                    }
+                  ]
+                }
+                """));
+        CollectionRunResult fourthRun = atsCollectorService.collectAllEnabledBoards();
+        assertThat(fourthRun.failedBoards()).isEqualTo(1);
+        assertThat(fourthRun.closedCount()).isZero();
+
+        JobPosting afterMissingId = jobPostingRepository.findById(posting.getId()).orElseThrow();
+        assertThat(afterMissingId.getStatus()).isEqualTo(PostingStatus.OPEN);
+        assertThat(afterMissingId.getClosedAt()).isNull();
     }
 
     @Test

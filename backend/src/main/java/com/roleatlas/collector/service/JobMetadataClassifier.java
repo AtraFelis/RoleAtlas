@@ -16,8 +16,17 @@ public class JobMetadataClassifier {
     private static final int MIN_HANGUL_CHARS_FOR_KOREA = 15;
 
     private static final Pattern KR_LOC_PATTERN = Pattern.compile(
-            "(?i)\\b(?:seoul|korea|south korea|republic of korea|pangyo|seongnam|bundang|gangnam|busan|yeoksam)\\b"
-                    + "|서울|판교|성남|분당|강남|부산|역삼|한국|대한민국"
+            "(?i)\\b(?:seoul|korea|south korea|republic of korea|pangyo|seongnam|bundang|gangnam|yeoksam|"
+                    + "seocho|songpa|jamsil|yeouido|guro|gasan|magok|yongsan|mapo|jongno|euljiro|"
+                    + "busan|incheon|songdo|daegu|daejeon|gwangju|ulsan|sejong|jeju|"
+                    + "gyeonggi(?:-do)?|suwon|yongin|goyang|ilsan|anyang|hwaseong|bucheon|ansan|pyeongtaek|hanam|gwacheon|"
+                    + "gangwon(?:-do)?|chuncheon|wonju|chungcheong|cheongju|cheonan|asan|"
+                    + "jeolla|jeonju|yeosu|gyeongsang|changwon|pohang|gumi|gimhae)\\b"
+                    + "|서울|판교|성남|분당|강남|역삼|서초|송파|잠실|여의도|구로|가산|마곡|용산|마포|종로|"
+                    + "부산|인천|송도|대구|대전|광주|울산|세종|제주|"
+                    + "경기|수원|용인|고양|일산|안양|화성|부천|안산|평택|하남|과천|"
+                    + "강원|춘천|원주|충청|충북|충남|청주|천안|아산|"
+                    + "전라|전북|전남|전주|여수|경상|경북|경남|창원|포항|구미|김해|한국|대한민국"
     );
 
     private static final Pattern GENERIC_LOCATION_PATTERN = Pattern.compile(

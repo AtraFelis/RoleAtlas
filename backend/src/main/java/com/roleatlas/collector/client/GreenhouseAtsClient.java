@@ -44,11 +44,14 @@ public class GreenhouseAtsClient implements AtsClient {
             throw new IllegalStateException("Malformed Greenhouse response for board " + boardToken + ": missing jobs array");
         }
 
-        return response.jobs().stream()
-                .filter(Objects::nonNull)
-                .filter(j -> j.id() != null)
-                .map(this::toFetchedJob)
-                .toList();
+        List<FetchedAtsJob> result = new java.util.ArrayList<>(response.jobs().size());
+        for (GreenhouseJob job : response.jobs()) {
+            if (job == null || job.id() == null) {
+                throw new IllegalStateException("Malformed Greenhouse response for board " + boardToken + ": job entry missing id");
+            }
+            result.add(toFetchedJob(job));
+        }
+        return List.copyOf(result);
     }
 
     private FetchedAtsJob toFetchedJob(GreenhouseJob job) {

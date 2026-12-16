@@ -53,11 +53,14 @@ public class LeverAtsClient implements AtsClient {
             return List.of();
         }
 
-        return Arrays.stream(postings)
-                .filter(Objects::nonNull)
-                .filter(p -> isNonBlank(p.id()))
-                .map(this::toFetchedJob)
-                .toList();
+        List<FetchedAtsJob> result = new ArrayList<>(postings.length);
+        for (LeverPosting posting : postings) {
+            if (posting == null || !isNonBlank(posting.id())) {
+                throw new IllegalStateException("Malformed Lever response for board " + boardToken + ": posting entry missing id");
+            }
+            result.add(toFetchedJob(posting));
+        }
+        return List.copyOf(result);
     }
 
     private FetchedAtsJob toFetchedJob(LeverPosting posting) {
