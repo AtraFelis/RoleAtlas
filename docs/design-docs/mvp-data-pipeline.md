@@ -12,21 +12,22 @@
 
 대표 사례: Greenhouse 화이트리스트에 등록된 국내 기업 A의 공고 *"서버 개발자"* 본문에 `"자격 요건: Java 17 및 Spring Boot 경험, Docker 운영 / 우대 사항: Docker 기반 CI/CD / 저희 팀은 Kubernetes를 운영합니다"`가 실려 있는 경우를 입력부터 집계 출력까지 따라간다.
 
-1. **배치 기동 및 중복 실행 방지 (`BatchOrchestrator`, `@Scheduled`)**
-   - 정해진 스케줄(또는 운영자 수동 트리거)에 `pg_try_advisory_lock`을 획득하고 `batch_runs`에 `RUNNING` 행을 생성한다. 이미 실행 중인 배치가 있으면 중복 실행을 건너뛴다.
+1. **배치 기동 및 중복 실행 방지 (`BatchOrchestrator`, `@Scheduled` / CLI `batch-once`)**
+   - 정해진 스케줄(매일 KST 03:00) 또는 운영자 수동 CLI 원샷 실행(`--spring.profiles.active=batch-once`, 외부 관리자 HTTP API 미노출) 시 `pg_try_advisory_lock`을 획득하고 `batch_runs`에 `RUNNING` 행을 생성한다. 이미 실행 중인 배치가 있으면 중복 실행을 건너뛴다.
 2. **공개 ATS 3종 수집 (`AtsCollectorService`, Spring 내장 `RestClient`)**
+   - 앱 기동 시 설정 파일(`ats-sources.yml`)의 초기 26개사 화이트리스트를 `ats_company_sources` 테이블에 멱등 동기화(`UPSERT`)한다.
    - `ats_company_sources`(enabled = `true`)를 순회하며 Greenhouse·Lever·Ashby 무인증 공개 JSON API를 호출한다.
-   - 한국 근무지·국내 IT 직군 필터(이미지 전용 공고·해외 공고 제외)를 통과한 텍스트 본문 공고만 추린다.
+   - **국내 텍스트 공고(IT 및 비개발 전체)** 를 수집하고(해외 공고·이미지 전용 공고 제외), 규칙 기반 1차 판별(및 LLM 보정)로 `job_domain`(`IT` / `NON_IT`) 메타데이터를 기록한다.
    - 이번 실행에서 성공적으로 조회된 보드의 기존 활성 공고 중 응답에 없는 항목은 `job_posting_sources.is_active = FALSE`로 갱신하고, 연결된 모든 소스가 비활성이면 `job_postings.status = 'CLOSED'`와 `closed_at`을 기록한다.
 3. **중복 제거 및 변경 감지 (`DeduplicationService`)**
    - 먼저 기업명, 정규화한 직무명, 부서/차수(`department`), 모집 구간으로 **후보 매칭 키(`dedup_candidate_key`, 비유니크 인덱스)** 를 산출해 동일 후보군을 좁힌다.
-   - 같은 후보군에 기존 공고가 있으면 **주요 업무 핑거프린트(`responsibilities_fingerprint`, 원문 미저장 토큰 서명)** 의 일치·유사도를 비교해 동일 공고로 판정된 경우에만 기존 `job_postings.id` 1건에 통합하고 `job_posting_sources`에 새 출처 링크를 추가한다(원문 링크 모두 보존). 기업·직무·부서·기간이 같더라도 주요 업무가 다르거나 부서·차수가 다르면 별도 `job_postings` 행으로 보존한다.
+   - 같은 후보군에 기존 공고가 있으면 **주요 업무 핑거프린트(`responsibilities_fingerprint`, 원문 미저장 토큰 해시 집합)** 의 **Jaccard 유사도 `>= 0.80`** 인 경우에만 기존 `job_postings.id` 1건에 통합하고 `job_posting_sources`에 새 출처 링크를 추가한다(원문 링크 모두 보존). 임계값 미만이거나 부서·차수가 다르면 별도 `job_postings` 행으로 보존한다.
    - 정제 텍스트의 SHA-256 `content_hash`가 처음 수집됐거나 이전 값과 달라졌으면 `extraction_status = 'PENDING'`으로 표시하고, 미확인 출처(`quote_storage_allowed = FALSE`)의 본문은 DB에 적재하지 않고 현재 배치 프로세스의 메모리 안에서만 다음 단계로 넘긴다.
 4. **본문 정제 및 PII 마스킹 (`PiiMaskingService`)**
-   - 메모리 안에서 HTML 태그와 과도한 공백을 제거하고, 이메일·전화번호·개인 메신저 ID 등 개인정보를 정규식으로 마스킹한다([보안 가이드](../SECURITY.md)).
+   - 메모리 안에서 HTML 태그(`Jsoup`)와 과도한 공백을 제거하고, 이메일·전화번호·개인 메신저 ID 등 개인정보를 정규식으로 마스킹한다([보안 가이드](../SECURITY.md)).
    - 공고 본문은 실행 명령이 아닌 분석 데이터로 취급한다.
 5. **멀티 LLM 구조화 추출 및 근거 검증 (`LlmExtractionService`, `Spring AI 2.1`)**
-   - `extraction_status = 'PENDING'` 공고를 순차 처리한다. 이번 실행에서 수집된 본문은 메모리에서 바로 사용하고, 이전 실행에서 `429` 등으로 남아 있던 `PENDING` 공고는 라이브 ATS JSON에서 다시 조회해 메모리 안에서 정제·마스킹한 뒤 추출한다.
+   - `extraction_status = 'PENDING'` 공고를 **IT 공고 우선(`job_domain = 'IT'` 선행, 이후 `NON_IT`)** 순서로 처리해, 무료 LLM 일일 한도 도달 시에도 IT 표본 신선도가 최우선 보장되게 한다. 이번 실행에서 수집된 본문은 메모리에서 바로 사용하고, 이전 실행에서 `429` 등으로 남아 있던 `PENDING` 공고는 라이브 ATS JSON에서 다시 조회해 메모리 안에서 정제·마스킹한 뒤 추출한다.
    - 설정된 단일 활성 공급자(`roleatlas.llm.provider`: `google-genai` / `openai` / `anthropic` / `ollama`)의 `ChatClient`를 호출하고, `.entity(ExtractedJobDto.class, spec -> spec.useProviderStructuredOutput())`로 구조화 JSON을 받는다.
    - 프롬프트는 시스템 지시와 공고 본문(`<job_posting_data>...</job_posting_data>`)을 분리해 본문 내 프롬프트 인젝션 지시를 무시하도록 강제한다.
    - 반환된 각 항목(`itemType`, `requirementType`, `originalSpelling`, `evidenceQuote`)에 대해 메모리 안의 정제 본문과 **원문 대조 검증(grounding check)** 을 수행한다. 공고 본문에 근거가 없거나 단순 팀·회사 기술 소개 문맥(`Kubernetes` 사례)이면 폐기한다.
@@ -38,7 +39,7 @@
    - 대표 IT 직무 축(`role_category_code`: 예: `BACKEND`, 미매칭 시 `OTHER`)과 경력 구분(`seniority_level`)을 `job_postings`에 기록하고 `extraction_status = 'EXTRACTED'`로 전이한다.
 7. **최근 6개월 누적 수요 집계 (`AggregationService`)**
    - 이번 배치에서 변경이 있었거나 재집계가 필요하면 PostgreSQL 집계 SQL을 트랜잭션으로 실행해 `role_summary_snapshots`와 `role_item_demand_snapshots`를 갱신한다.
-   - 최근 6개월 기준 기간에 속하는 `extraction_status = 'EXTRACTED'` 공고(마감 공고 포함)를 직무별로 묶어 분모(`total_postings`), 경력 구성 건수·비중, 항목별 전체(`COUNT(DISTINCT posting_id)` — `UNSPECIFIED` 포함)·필수·우대 건수 및 비율을 산출한다.
+   - 최근 6개월 기준 기간(`aggregation_base_at = COALESCE(published_at, first_seen_at)`)에 속하는 `job_domain = 'IT'` 및 `extraction_status = 'EXTRACTED'` 공고(마감 공고 포함)만 직무별로 묶어 분모(`total_postings`), 경력 구성 건수·비중, 항목별 전체(`COUNT(DISTINCT posting_id)` — `UNSPECIFIED` 포함)·필수·우대 건수 및 비율을 산출한다. `NON_IT` 공고는 6개월 선축적만 유지하고 MVP 스냅샷에는 넣지 않는다.
    - `batch_runs`를 `COMPLETED`(또는 `PAUSED_RATE_LIMIT`)로 마무리하고 `last_collected_at`을 갱신한다.
 
 ### 상태 소유자 요약
@@ -58,7 +59,7 @@ Spring Data JPA는 `ddl-auto: validate`로 검증만 수행하고, 스키마 변
 | --- | --- | --- |
 | `ats_company_sources` | `id`, `ats_type`, `board_token`, `company_name`, `company_type`, `quote_storage_allowed`, `enabled`, `last_fetched_at` | `UNIQUE(ats_type, board_token)`. `quote_storage_allowed` 기본 `FALSE`. 추후 `INT-009` 민간/공공 구분 대비 |
 | `batch_runs` | `id`, `trigger_type`, `status`, `llm_provider`, `llm_model`, `fetched_count`, `extracted_count`, `paused_reason`, `started_at`, `finished_at` | 실행 이력, 마지막 수집 완료 시점 조회, 429 중단 사유 기록 |
-| `job_postings` | `id`, `dedup_candidate_key`, `responsibilities_fingerprint`, `company_name`, `original_title`, `department`, `role_category_code`, `seniority_level`, `company_type`, `location`, `status`, `content_hash`, `extraction_status`, `extraction_attempts`, `first_seen_at`, `last_seen_at`, `published_at`, `closed_at`, `aggregation_base_at` | `PK(id)`, `INDEX(dedup_candidate_key)`. 후보군 내 주요 업무 핑거프린트 비교로 동일 공고만 통합해 서로 다른 업무 공고의 오통합 방지. 경력 구분(`ENTRY_INTERN` / `JUNIOR` / `EXPERIENCED` / `UNSPECIFIED`)과 기업 유형 메타 보존 |
+| `job_postings` | `id`, `dedup_candidate_key`, `responsibilities_fingerprint`, `job_domain`, `company_name`, `original_title`, `department`, `role_category_code`, `seniority_level`, `company_type`, `location`, `status`, `content_hash`, `extraction_status`, `extraction_attempts`, `first_seen_at`, `last_seen_at`, `published_at`, `closed_at`, `aggregation_base_at` | `PK(id)`, `INDEX(dedup_candidate_key)`, `INDEX(job_domain, extraction_status)`. 후보군 내 주요 업무 핑거프린트 Jaccard(`>= 0.80`) 비교로 동일 공고만 통합. `job_domain`(`IT`/`NON_IT`), 경력 구분(`ENTRY_INTERN` / `JUNIOR` / `EXPERIENCED` / `UNSPECIFIED`), 기업 유형 메타 보존 |
 | `job_posting_sources` | `id`, `posting_id`(FK), `ats_type`, `board_token`, `external_job_id`, `source_url`, `is_active`, `last_seen_at` | `UNIQUE(ats_type, board_token, external_job_id)`. 중복 통합 공고의 출처별 원문 링크 모두 보존 |
 | `skills` | `id`, `canonical_name`, `item_type` (`TECH_STACK` / `COMPETENCY`) | `UNIQUE(canonical_name, item_type)`. 기술 스택과 직무 역량 분리 |
 | `skill_aliases` | `alias_normalized`(PK), `skill_id`(FK) | 대소문자·공백 정규화 키 → 대표 `skills.id` 매핑 |
@@ -91,13 +92,13 @@ Spring Data JPA는 `ddl-auto: validate`로 검증만 수행하고, 스키마 변
 ## 기술 선택과 미결 사항
 
 - **확정된 선행 결정**: 공고 출처·원문 미저장 안전선([ADR 0001](../decisions/0001-job-posting-sources.md)), Docker PostgreSQL·멀티 LLM·월 0원 엄수([ADR 0002](../decisions/0002-free-tier-tech-stack.md)), Java 21·Spring Boot·`@Scheduled`·`RestClient`·`Spring AI`·Flyway([ADR 0003](../decisions/0003-language-and-framework.md)).
-- **설계 제안 (구현 전 확인·승인 필요)**:
-  1. **미추출 공고 재개 방식 (기본선: DB 본문 미저장·익일 재조회)**: [ADR 0001](../decisions/0001-job-posting-sources.md)의 원문 문장 미저장 안전선에 따라 기본 설계는 `PENDING` 공고의 본문을 DB에 저장하지 않고 익일/수동 재실행 시 라이브 ATS API에서 다시 조회해 메모리에서 추출한다. 추후 공개 ATS 약관상 단기 버퍼 허용이 확인되고 사용자가 승인한 경우에만 추출 완료 즉시 삭제되는 단기 버퍼(`job_extraction_buffer`)를 선택적으로 검토한다.
-  2. **대표 IT 직무 축 초안**: `BACKEND`, `FRONTEND`, `FULLSTACK`, `MOBILE`, `DATA_AI_ML`, `DEVOPS_INFRA`, `SECURITY`, `QA_TEST`, `EMBEDDED_GAME`, `OTHER`(기타/미분류). 구현 전 사용자 확인으로 확정한다.
-  3. **최근 6개월 집계 기준일 (`aggregation_base_at`)**: `COALESCE(published_at, first_seen_at)`(게시일 우선, 없으면 최초 수집일) 제안 — 마감 후에도 6개월 기준이 흔들리지 않는다.
-  4. **배치 스케줄**: 매일 KST 03:00 1회 실행 제안(공개 ATS·무료 LLM 부하 최소화).
-  5. **HTML 정제 라이브러리**: Java `Jsoup` 등 신규 의존성 도입 시 [승인 기준](../../AGENTS.md#권한)에 따라 구현 착수 전 승인을 받고, Spring Boot·Spring AI 패치 버전·BOM·예외 클래스는 Context7으로 재검증한다.
-- **기존 미결 유지**: 공개 ATS 3종 제3자 재사용 약관 최종 확인(외부 공개 전 필수 게이트), 공고 20~30건 샘플로 기본 LLM 공급자 선정, 중복 판정 세부 유사도 임계값, 직무 역량 세부 분류 체계.
+- **확정된 설계 기준 (2026-12-16 인터뷰 확정)**:
+  1. **미추출 공고 재개 방식 (기본선: DB 본문 미저장·익일 재조회)**: [ADR 0001](../decisions/0001-job-posting-sources.md)의 원문 문장 미저장 안전선에 따라 기본 설계는 `PENDING` 공고의 본문을 DB에 저장하지 않고 익일/수동 재실행 시 라이브 ATS API에서 다시 조회해 메모리에서 추출한다.
+  2. **수집·추출 범위와 우선순위**: 공개 ATS 3종에서 국내 전체(IT+비개발) 텍스트 공고를 수집·추출해 6개월 선축적하되, `job_domain`(`IT`/`NON_IT`)으로 구분해 무료 한도 내 **IT 우선 추출** 및 **MVP 집계·대시보드 노출 IT 제한**을 적용한다.
+  3. **대표 IT 직무 축 (10종) · 집계 기준일 · 스케줄 · 수동 실행**: `BACKEND`, `FRONTEND`, `FULLSTACK`, `MOBILE`, `DATA_AI_ML`, `DEVOPS_INFRA`, `SECURITY`, `QA_TEST`, `EMBEDDED_GAME`, `OTHER` / `COALESCE(published_at, first_seen_at)` / 매일 KST 03:00 / 수동 실행은 Spring Profile `batch-once` CLI 원샷(외부 관리자 HTTP API 미노출).
+  4. **화이트리스트·중복 임계값·패키지 구조**: `ats-sources.yml` 기동 시 DB 멱등 동기화 / 동일 후보군 내 주요 업무 토큰 **Jaccard 유사도 `>= 0.80`** / 도메인 중심 + 내부 필요 계층 하위 폴더(`posting`, `collector`, `dedup`, `extraction`, `aggregation`, `api`, `common`).
+  5. **백엔드 의존성 승인 완료**: Spring Boot `4.2.0`, Spring AI `2.1.0`, Flyway, PostgreSQL JDBC, `Jsoup`, Testcontainers 도입 승인 완료.
+- **남은 미결 사항**: 공개 ATS 3종 제3자 재사용 약관 최종 확인(외부 공개 전 필수 게이트), 공고 20~30건 샘플로 기본 LLM 공급자 선정, 직무 역량 세부 분류 체계.
 
 ## 검증
 
