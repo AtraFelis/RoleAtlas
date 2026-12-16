@@ -19,18 +19,18 @@
    - 한국 근무지·국내 IT 직군 필터(이미지 전용 공고·해외 공고 제외)를 통과한 텍스트 본문 공고만 추린다.
    - 이번 실행에서 성공적으로 조회된 보드의 기존 활성 공고 중 응답에 없는 항목은 `job_posting_sources.is_active = FALSE`로 갱신하고, 연결된 모든 소스가 비활성이면 `job_postings.status = 'CLOSED'`와 `closed_at`을 기록한다.
 3. **중복 제거 및 변경 감지 (`DeduplicationService`)**
-   - 기업명, 정규화한 직무명, 부서/차수(`department`), 모집 기간을 조합해 `canonical_key`를 산출한다.
-   - 같은 기업·직무·주요 업무·모집 기간이 일치하는 타 출처 공고는 기존 `job_postings` 1건에 통합하고 `job_posting_sources`에 새 출처 링크를 추가한다(원문 링크 모두 보존). 부서나 차수가 다르면 별도 공고로 유지한다.
-   - 정제 텍스트의 SHA-256 `content_hash`가 처음 수집됐거나 이전 값과 달라졌으면 `extraction_status = 'PENDING'`으로 설정하고, 단기 추출 버퍼 `job_extraction_buffer`에 PII 마스킹 본문을 적재한다.
+   - 먼저 기업명, 정규화한 직무명, 부서/차수(`department`), 모집 구간으로 **후보 매칭 키(`dedup_candidate_key`, 비유니크 인덱스)** 를 산출해 동일 후보군을 좁힌다.
+   - 같은 후보군에 기존 공고가 있으면 **주요 업무 핑거프린트(`responsibilities_fingerprint`, 원문 미저장 토큰 서명)** 의 일치·유사도를 비교해 동일 공고로 판정된 경우에만 기존 `job_postings.id` 1건에 통합하고 `job_posting_sources`에 새 출처 링크를 추가한다(원문 링크 모두 보존). 기업·직무·부서·기간이 같더라도 주요 업무가 다르거나 부서·차수가 다르면 별도 `job_postings` 행으로 보존한다.
+   - 정제 텍스트의 SHA-256 `content_hash`가 처음 수집됐거나 이전 값과 달라졌으면 `extraction_status = 'PENDING'`으로 표시하고, 미확인 출처(`quote_storage_allowed = FALSE`)의 본문은 DB에 적재하지 않고 현재 배치 프로세스의 메모리 안에서만 다음 단계로 넘긴다.
 4. **본문 정제 및 PII 마스킹 (`PiiMaskingService`)**
-   - HTML 태그와 과도한 공백을 제거하고, 이메일·전화번호·개인 메신저 ID 등 개인정보를 정규식으로 마스킹한다([보안 가이드](../SECURITY.md)).
+   - 메모리 안에서 HTML 태그와 과도한 공백을 제거하고, 이메일·전화번호·개인 메신저 ID 등 개인정보를 정규식으로 마스킹한다([보안 가이드](../SECURITY.md)).
    - 공고 본문은 실행 명령이 아닌 분석 데이터로 취급한다.
 5. **멀티 LLM 구조화 추출 및 근거 검증 (`LlmExtractionService`, `Spring AI 2.1`)**
-   - `extraction_status = 'PENDING'` 공고를 순차 처리한다.
+   - `extraction_status = 'PENDING'` 공고를 순차 처리한다. 이번 실행에서 수집된 본문은 메모리에서 바로 사용하고, 이전 실행에서 `429` 등으로 남아 있던 `PENDING` 공고는 라이브 ATS JSON에서 다시 조회해 메모리 안에서 정제·마스킹한 뒤 추출한다.
    - 설정된 단일 활성 공급자(`roleatlas.llm.provider`: `google-genai` / `openai` / `anthropic` / `ollama`)의 `ChatClient`를 호출하고, `.entity(ExtractedJobDto.class, spec -> spec.useProviderStructuredOutput())`로 구조화 JSON을 받는다.
    - 프롬프트는 시스템 지시와 공고 본문(`<job_posting_data>...</job_posting_data>`)을 분리해 본문 내 프롬프트 인젝션 지시를 무시하도록 강제한다.
-   - 반환된 각 항목(`itemType`, `requirementType`, `originalSpelling`, `evidenceQuote`)에 대해 **원문 대조 검증(grounding check)** 을 수행한다. 공고 본문에 근거가 없거나 단순 팀·회사 기술 소개 문맥(`Kubernetes` 사례)이면 폐기한다.
-   - **원문 문장 미저장 안전선([ADR 0001](../decisions/0001-job-posting-sources.md))**: 근거 검증이 끝나면 `quote_storage_allowed = FALSE`(MVP 공개 ATS 기본값)인 공고는 `evidence_snippet`을 `NULL`로 저장하고, 같은 트랜잭션 안에서 `job_extraction_buffer` 행을 **즉시 삭제**한다. 영구 테이블에는 구조화 결과·원문 표기·원문 링크·마감 상태만 남는다.
+   - 반환된 각 항목(`itemType`, `requirementType`, `originalSpelling`, `evidenceQuote`)에 대해 메모리 안의 정제 본문과 **원문 대조 검증(grounding check)** 을 수행한다. 공고 본문에 근거가 없거나 단순 팀·회사 기술 소개 문맥(`Kubernetes` 사례)이면 폐기한다.
+   - **원문 문장 미저장 안전선([ADR 0001](../decisions/0001-job-posting-sources.md))**: 근거 검증이 끝나면 `quote_storage_allowed = FALSE`(MVP 공개 ATS 기본값)인 공고는 `evidence_snippet`을 `NULL`로 저장하고 메모리 본문을 즉시 폐기한다. 영구 테이블에는 구조화 결과·원문 표기·원문 링크·마감 상태만 남는다.
 6. **기술 정규화 및 직무 분류 (`NormalizationService`)**
    - `skills`·`skill_aliases` 사전으로 대소문자·약칭·버전·동일 학습 축(`Java 17` → `Java`, `Spring Boot` → `Spring`, `React.js`/`ReactJS` → `React`)을 대표 이름으로 매핑하고 원문 표기(`original_spelling`)를 보존한다.
    - 별도 학습 축(`React` vs `Next.js`, `AWS` vs `EC2`/`S3`/`RDS`)은 합치지 않는다.
@@ -47,8 +47,7 @@
 | --- | --- | --- |
 | 배치 실행 상태 (`RUNNING` / `COMPLETED` / `PAUSED_RATE_LIMIT` / `FAILED`) | `BatchOrchestrator` · `batch_runs` | 배치 시작, `429` 일일 한도 중단, 정상·오류 종료 |
 | 공고 모집 상태 (`OPEN` / `CLOSED` / `UNAVAILABLE`) | `AtsCollectorService` · `job_postings` | ATS 라이브 피드 재조회 및 원문 접근 실패 확인 시 |
-| 추출 체크포인트 (`PENDING` / `EXTRACTED` / `FAILED_SCHEMA` / `FAILED_FATAL`) | `DeduplicationService` · `LlmExtractionService` · `job_postings` | 신규·본문 변경 적재 시 `PENDING`, 검증·저장 완료 시 `EXTRACTED` |
-| 단기 마스킹 본문 버퍼 | `job_extraction_buffer` | `PENDING` 적재 시 생성, `EXTRACTED` 완료·실패 확정·TTL(7일) 만료 시 삭제 |
+| 추출 체크포인트 (`PENDING` / `EXTRACTED` / `FAILED_SCHEMA` / `FAILED_FATAL`) | `DeduplicationService` · `LlmExtractionService` · `job_postings` | 신규·본문 변경 시 `PENDING`, 검증·저장 완료 시 `EXTRACTED` (미확인 출처 본문은 DB 미저장·메모리 즉시 폐기) |
 | 사전 집계 스냅샷 | `AggregationService` · `role_*_snapshots` | 배치 종료 시점(부분 추출 완료 후에도 최신 `EXTRACTED` 기준으로 갱신 가능) |
 
 ### PostgreSQL 스키마 설계 (Flyway `V1__init_schema.sql`)
@@ -59,9 +58,8 @@ Spring Data JPA는 `ddl-auto: validate`로 검증만 수행하고, 스키마 변
 | --- | --- | --- |
 | `ats_company_sources` | `id`, `ats_type`, `board_token`, `company_name`, `company_type`, `quote_storage_allowed`, `enabled`, `last_fetched_at` | `UNIQUE(ats_type, board_token)`. `quote_storage_allowed` 기본 `FALSE`. 추후 `INT-009` 민간/공공 구분 대비 |
 | `batch_runs` | `id`, `trigger_type`, `status`, `llm_provider`, `llm_model`, `fetched_count`, `extracted_count`, `paused_reason`, `started_at`, `finished_at` | 실행 이력, 마지막 수집 완료 시점 조회, 429 중단 사유 기록 |
-| `job_postings` | `id`, `canonical_key`, `company_name`, `original_title`, `department`, `role_category_code`, `seniority_level`, `company_type`, `location`, `status`, `content_hash`, `extraction_status`, `extraction_attempts`, `first_seen_at`, `last_seen_at`, `published_at`, `closed_at`, `aggregation_base_at` | `UNIQUE(canonical_key)`. 경력 구분(`ENTRY_INTERN` / `JUNIOR` / `EXPERIENCED` / `UNSPECIFIED`)과 기업 유형 메타 보존 |
+| `job_postings` | `id`, `dedup_candidate_key`, `responsibilities_fingerprint`, `company_name`, `original_title`, `department`, `role_category_code`, `seniority_level`, `company_type`, `location`, `status`, `content_hash`, `extraction_status`, `extraction_attempts`, `first_seen_at`, `last_seen_at`, `published_at`, `closed_at`, `aggregation_base_at` | `PK(id)`, `INDEX(dedup_candidate_key)`. 후보군 내 주요 업무 핑거프린트 비교로 동일 공고만 통합해 서로 다른 업무 공고의 오통합 방지. 경력 구분(`ENTRY_INTERN` / `JUNIOR` / `EXPERIENCED` / `UNSPECIFIED`)과 기업 유형 메타 보존 |
 | `job_posting_sources` | `id`, `posting_id`(FK), `ats_type`, `board_token`, `external_job_id`, `source_url`, `is_active`, `last_seen_at` | `UNIQUE(ats_type, board_token, external_job_id)`. 중복 통합 공고의 출처별 원문 링크 모두 보존 |
-| `job_extraction_buffer` | `posting_id`(PK/FK), `masked_plain_text`, `created_at`, `expires_at` | 미추출(`PENDING`) 공고 전용 단기 버퍼. `EXTRACTED` 트랜잭션 커밋 시 즉시 삭제, 영구 보관 금지 |
 | `skills` | `id`, `canonical_name`, `item_type` (`TECH_STACK` / `COMPETENCY`) | `UNIQUE(canonical_name, item_type)`. 기술 스택과 직무 역량 분리 |
 | `skill_aliases` | `alias_normalized`(PK), `skill_id`(FK) | 대소문자·공백 정규화 키 → 대표 `skills.id` 매핑 |
 | `job_requirements` | `id`, `posting_id`(FK), `skill_id`(FK), `item_type`, `requirement_type` (`REQUIRED` / `PREFERRED` / `UNSPECIFIED`), `original_spelling`, `evidence_snippet` | `UNIQUE(posting_id, skill_id, requirement_type)`. `quote_storage_allowed = FALSE` 출처는 `evidence_snippet IS NULL` 강제 |
@@ -88,13 +86,13 @@ Spring Data JPA는 `ddl-auto: validate`로 검증만 수행하고, 스키마 변
 | 동일 공고 수정 재게시 | `content_hash` 변경 감지 → `extraction_status = 'PENDING'` 전환, 추출 성공 시 기존 `job_requirements` 교체 후 집계 재계산 | 새 공고로 중복 카운트되지 않고 최신 요건으로 반영 |
 | 공고 마감 또는 원문 삭제 | 라이브 피드 누락 시 `CLOSED`, 원문 링크 영구 삭제 확인 시 `UNAVAILABLE`. 기업명·원래 직무명·요구 구분·원문 표기는 유지 | 최근 6개월 집계와 근거 목록에서 마감·삭제 배지와 함께 정상 유지 |
 | 배치 실행 중 서버 재시작 | PostgreSQL Advisory Lock 자동 해제. 이미 커밋된 공고는 `EXTRACTED`, 미완료 공고는 `PENDING` 유지 | 재기동 후 다음 실행에서 멱등하게 미완료 공고부터 재개 |
-| `job_extraction_buffer` 잔존 행 | `EXTRACTED`·`FAILED_FATAL` 전이 시 즉시 삭제, 미처리 상태여도 `expires_at`(기본 7일) 경과 시 청소 잡으로 삭제 | 미확인 출처 본문이 영구 누적되지 않도록 상한 보장 |
+| `PENDING` 공고가 익일 재조회 전에 마감됨 | 다음 배치 재조회 시 라이브 피드에 없으면 원문을 다시 얻을 수 없어 `status = 'CLOSED'`, `extraction_status = 'FAILED_FATAL'`(추출 불가)로 마감 기록 | 미확인 출처 원문 미저장 원칙을 유지한 채 다음 수집 대상 계속 처리(약관 허용 확인 및 사용자 승인 시에만 단기 버퍼 도입 검토) |
 
 ## 기술 선택과 미결 사항
 
 - **확정된 선행 결정**: 공고 출처·원문 미저장 안전선([ADR 0001](../decisions/0001-job-posting-sources.md)), Docker PostgreSQL·멀티 LLM·월 0원 엄수([ADR 0002](../decisions/0002-free-tier-tech-stack.md)), Java 21·Spring Boot·`@Scheduled`·`RestClient`·`Spring AI`·Flyway([ADR 0003](../decisions/0003-language-and-framework.md)).
 - **설계 제안 (구현 전 확인·승인 필요)**:
-  1. **미추출 공고 버퍼 방식**: `job_extraction_buffer`(추출 완료 시 즉시 삭제·7일 TTL) vs 버퍼 없이 익일 ATS 재조회. 1일 차 초기 215건 적재 중 `429` 중단 시 다음 날 공고가 마감돼도 추출을 이어가려면 단기 버퍼가 유리하나, 원문 임시 보관마저 배제하려면 익일 재조회 방식을 택한다.
+  1. **미추출 공고 재개 방식 (기본선: DB 본문 미저장·익일 재조회)**: [ADR 0001](../decisions/0001-job-posting-sources.md)의 원문 문장 미저장 안전선에 따라 기본 설계는 `PENDING` 공고의 본문을 DB에 저장하지 않고 익일/수동 재실행 시 라이브 ATS API에서 다시 조회해 메모리에서 추출한다. 추후 공개 ATS 약관상 단기 버퍼 허용이 확인되고 사용자가 승인한 경우에만 추출 완료 즉시 삭제되는 단기 버퍼(`job_extraction_buffer`)를 선택적으로 검토한다.
   2. **대표 IT 직무 축 초안**: `BACKEND`, `FRONTEND`, `FULLSTACK`, `MOBILE`, `DATA_AI_ML`, `DEVOPS_INFRA`, `SECURITY`, `QA_TEST`, `EMBEDDED_GAME`, `OTHER`(기타/미분류). 구현 전 사용자 확인으로 확정한다.
   3. **최근 6개월 집계 기준일 (`aggregation_base_at`)**: `COALESCE(published_at, first_seen_at)`(게시일 우선, 없으면 최초 수집일) 제안 — 마감 후에도 6개월 기준이 흔들리지 않는다.
   4. **배치 스케줄**: 매일 KST 03:00 1회 실행 제안(공개 ATS·무료 LLM 부하 최소화).
@@ -108,8 +106,8 @@ Spring Data JPA는 `ddl-auto: validate`로 검증만 수행하고, 스키마 변
 | 검증 대상 (명세 사례) | 재현 입력 | 관찰할 결과 |
 | --- | --- | --- |
 | 수집·필터 ([파이프라인 사례 1](../specs/job-pipeline.md#확인-기준)) | 공개 ATS 국내 IT 공고 1건 + 해외 공고 1건 + 본문 없는 이미지 공고 1건 | 국내 IT 공고만 저장(경력 구분·출처 유형·마감 상태·`last_collected_at` 포함), 해외·이미지 공고 0건 |
-| 중복 제거 ([파이프라인 사례 2](../specs/job-pipeline.md#확인-기준)) | 동일 기업·직무·업무·기간 공고 2개 출처 + 같은 기업 타 부서 공고 1건 | 동일 공고는 `job_postings` 1건·`job_posting_sources` 2건, 타 부서는 별도 1건(총 2건) |
-| 추출·원문 미저장 ([파이프라인 사례 3](../specs/job-pipeline.md#확인-기준)) | `quote_storage_allowed = FALSE` 공고에 `Java 17`, `Spring Boot` 명시, `Kubernetes` 미포함 | `Java`/`Spring` 추출·원문 표기 보존, `Kubernetes` 미생성, `evidence_snippet IS NULL`, `job_extraction_buffer` 0건 |
+| 중복 제거 ([파이프라인 사례 2](../specs/job-pipeline.md#확인-기준)) | 동일 기업·직무·업무·기간 공고 2개 출처 + 같은 기업·직무·기간이나 주요 업무가 다른 공고 1건 + 타 부서 공고 1건 | 동일 공고는 `job_postings` 1건·`job_posting_sources` 2건, 주요 업무 상이·타 부서 공고는 각각 별도 행으로 보존(총 3건) |
+| 추출·원문 미저장 ([파이프라인 사례 3](../specs/job-pipeline.md#확인-기준)) | `quote_storage_allowed = FALSE` 공고에 `Java 17`, `Spring Boot` 명시, `Kubernetes` 미포함 | `Java`/`Spring` 추출·원문 표기 보존, `Kubernetes` 미생성, `evidence_snippet IS NULL`, DB에 원문 본문 미저장 |
 | 정규화 ([파이프라인 사례 4](../specs/job-pipeline.md#확인-기준)) | 한 공고에 `React.js`, `ReactJS`, `Next.js`, `AWS`, `EC2` 동시 등장 | `React` 1회 통합(원문 표기 보존), `Next.js` 별도, `AWS`·`EC2` 별도 유지 |
 | 직무 분류 ([파이프라인 사례 5](../specs/job-pipeline.md#확인-기준)) | 직무명 *"서버 개발자"* (API·DB 업무) + IT 외/모호 공고 1건 | 각각 `BACKEND`(원래 직무명 유지), `OTHER` 매핑 |
 | 필수·우대·미구분 집계 ([집계 사례 1~3](../specs/demand-aggregation.md#확인-기준)) | 대상 40건 중 `Java` 필수 12·우대 4·미구분 2, `Docker` 필수+우대 동시 1건, 팀 소개 `Kubernetes` 1건 | `Java` 전체 18건(45%)·필수 12건(30%)·우대 4건(10%), `Docker` 필수 1·우대 1·전체 1, `Kubernetes` 0건 |

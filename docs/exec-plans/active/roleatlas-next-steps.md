@@ -15,7 +15,7 @@
 
 ## 다음 단계
 
-1. **설계 미결 항목 확인 및 MVP 구현 실행 계획 수립**: 대표 IT 직무 축 목록, 6개월 집계 기준일(`COALESCE(published_at, first_seen_at)`), 미추출 공고 단기 버퍼 vs 익일 재조회, 신규 의존성(`Jsoup`, 프런트 패칭·라우팅·차트 라이브러리) 도입 승인을 확인한 뒤 구현 순서별 실행 계획을 세운다.
+1. **설계 미결 항목 확인 및 MVP 구현 실행 계획 수립**: 대표 IT 직무 축 목록, 6개월 집계 기준일(`COALESCE(published_at, first_seen_at)`), 중복 판정 유사도 임계값, 신규 의존성(`Jsoup`, 프런트 패칭·라우팅·차트 라이브러리) 도입 승인을 확인한 뒤 구현 순서별 실행 계획을 세운다.
 2. **MVP 백엔드 수집 배치 우선 구현 (`backend/`)**: Context7으로 Spring Boot `4.2.x`·Spring AI `2.1.x` 최신 버전을 재확인한 뒤 Docker Compose(PostgreSQL) + Flyway V1 + 공개 ATS 3종 `RestClient` 수집 배치를 먼저 가동해 6개월 누적 표본 축적과 공고 20~30건 LLM 샘플 평가를 진행한다.
 3. **조회 REST API 및 대시보드 프런트엔드 구현 (`frontend/`)**: [디자인 가이드](../../DESIGN.md)와 확정 명세·API 계약에 맞춰 무로그인 대시보드·표본 구성·근거 조회 화면을 구현하고 Nginx 정적 서빙으로 통합한다.
 
