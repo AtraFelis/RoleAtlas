@@ -32,7 +32,7 @@ function fixture() {
     docs.set('docs/' + name + '.md', '# ' + name);
   }
   const links = [];
-  for (const task of ['intent', 'spec', 'design', 'adr', 'exec-plan', 'verify']) {
+  for (const task of ['intent', 'spec', 'design', 'adr', 'exec-plan', 'verify', 'doc-sync']) {
     const name = 'roleatlas-' + task;
     const path = '.agents/skills/' + name + '/SKILL.md';
     docs.set(path, '---\nname: ' + name + '\ndescription: 검사 예시\n---\n# ' + task);
@@ -288,4 +288,27 @@ test('명세의 인라인 코드는 본문으로 읽되 직접 링크를 대신�
   assert.deepEqual(check(docs).errors, []);
   docs.set(file, docs.get(file).replace(/\[INT-.+/, '\x60$&\x60'));
   assert.match(check(docs).errors.join(), /채택한 개별 기획/);
+});
+
+test('필수 스킬 일곱 경로와 추가 프로젝트 스킬의 형식 및 AGENTS.md 연결을 검사한다', () => {
+  const docs = fixture();
+  assert.equal(check(docs).skills, 7);
+
+  const docSync = '.agents/skills/roleatlas-doc-sync/SKILL.md';
+  docs.delete(docSync);
+  assert.ok(check(docs).errors.some(e => e === docSync + ': 필수 문서 없음'));
+
+  const extra = '.agents/skills/roleatlas-extra/SKILL.md';
+  const docsWithExtra = fixture();
+  docsWithExtra.set(extra, '---\nname: wrong-name\ndescription: 추가 스킬\n---\n# 추가');
+  const { errors } = check(docsWithExtra);
+  assert.ok(errors.some(e => e.startsWith(extra + ':')));
+  assert.ok(errors.some(e => e === 'AGENTS.md: 스킬 연결 누락 → ' + extra));
+
+  docsWithExtra.set(extra, '---\nname: roleatlas-extra\ndescription: 추가 스킬\n---\n# 추가');
+  docsWithExtra.set('.agents/skills/roleatlas-extra/references/guide.md', '# 참고 문서');
+  docsWithExtra.set(agents, docsWithExtra.get(agents) + '\n[roleatlas-extra](' + extra + ')');
+  const ok = check(docsWithExtra);
+  assert.deepEqual(ok.errors, []);
+  assert.equal(ok.skills, 8);
 });

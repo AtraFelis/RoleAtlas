@@ -6,7 +6,7 @@ const script = fileURLToPath(import.meta.url);
 const project = dirname(dirname(script));
 const index = 'docs/specs/README.md';
 const intentIndex = 'docs/intents/README.md';
-const skills = ['intent', 'spec', 'design', 'adr', 'exec-plan', 'verify']
+const skills = ['intent', 'spec', 'design', 'adr', 'exec-plan', 'verify', 'doc-sync']
   .map(task => '.agents/skills/roleatlas-' + task + '/SKILL.md');
 const required = [
   'README.md', 'AGENTS.md', 'intent.md', 'ARCHITECTURE.md', index, intentIndex,
@@ -273,7 +273,11 @@ export function checkDocs(files = readProject(project), assetExists = path => ex
   }
   checkPlans(docs, new Set(specs), errors);
 
-  for (const file of skills) {
+  const skillFiles = new Set([
+    ...skills,
+    ...[...docs.keys()].filter(f => /^\.agents\/skills\/[^/]+\/SKILL\.md$/.test(f)),
+  ]);
+  for (const file of skillFiles) {
     const doc = docs.get(file);
     if (!doc) continue;
     const parts = doc.text.replaceAll('\r\n', '\n').match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
@@ -285,7 +289,7 @@ export function checkDocs(files = readProject(project), assetExists = path => ex
     if (!docs.get('AGENTS.md')?.targets.has(file)) errors.push('AGENTS.md: 스킬 연결 누락 → ' + file);
   }
   return { errors, documents: docs.size, intents: intents.count, specs: specs.length,
-    skills: skills.filter(f => docs.has(f)).length };
+    skills: [...skillFiles].filter(f => docs.has(f)).length };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === script) {
