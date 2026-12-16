@@ -69,7 +69,7 @@ Spring Data JPA는 `ddl-auto: validate`로 검증만 수행하고, 스키마 변
 ### `Spring AI` 멀티 LLM 및 `429` 중단·재개 제어
 
 1. **단일 활성 공급자 구성**: `spring.ai.chat.client.enabled=false`로 자동 단일 클라이언트 충돌을 끄고, `roleatlas.llm.provider` (`google-genai` / `openai` / `anthropic` / `ollama`) 설정값으로 활성 `ChatModel` 1개만 선택해 `ChatClient`를 구성한다.
-2. **Spring AI 기본 재시도 차단**: `spring.ai.retry.max-attempts=1`, `spring.ai.retry.on-client-errors=false`로 설정해 무료 일일 한도(`429`)에서 프레임워크가 10회씩 무의미하게 재시도하지 않게 막는다.
+2. **Spring AI 및 하위 SDK 기본 재시도 차단**: `spring.ai.retry.max-attempts=1`, `spring.ai.retry.on-client-errors=false`, `spring.ai.openai.max-retries=0`, `spring.ai.anthropic.max-retries=0`으로 설정해 무료 일일 한도(`429`)에서 프레임워크나 하위 SDK가 암묵적으로 반복 재시도하지 않게 막고 오케스트레이터가 재시도와 실제 요청 횟수를 단일 소유한다.
 3. **자체 `429` 분기 정책 (월 0원 엄수 · 자동 전환 금지)**:
    - **요청 페이싱**: 무료 외부 API 호출 사이에 기본 간격(예: 4.5초, 약 13 RPM)을 둔다.
    - **일시적 분당 제한(`RPM 429`)**: `Retry-After` 헤더(없으면 5초 → 15초 지수 백오프)로 최대 2회까지만 재시도한다.

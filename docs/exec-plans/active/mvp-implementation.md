@@ -11,22 +11,24 @@
 - **설계 기본값 및 백엔드 의존성 도입 승인 완료**: 대표 IT 직무 축 10종(`BACKEND`, `FRONTEND`, `FULLSTACK`, `MOBILE`, `DATA_AI_ML`, `DEVOPS_INFRA`, `SECURITY`, `QA_TEST`, `EMBEDDED_GAME`, `OTHER`), 6개월 집계 기준일(`COALESCE(published_at, first_seen_at)`), 배치 주기(매일 KST 03:00), 대표 직무 기본값(최다 공고 직무), 백엔드 의존성(Java 21 · Spring Boot `4.2.0` · Spring AI `2.1.0` · Flyway · PostgreSQL JDBC · `Jsoup` · Testcontainers).
 - **Context7 공식 문서 확인 완료**:
   - Spring Boot `4.2.0` Gradle 플러그인(`id 'org.springframework.boot' version '4.2.0'`), 모듈화 스타터(`spring-boot-starter-webmvc`, `spring-boot-starter-restclient`, `spring-boot-starter-flyway` + `flyway-database-postgresql`, `spring-boot-starter-data-jpa`, `spring-boot-starter-validation`, `spring-boot-starter-actuator`).
-  - Spring AI `2.1.0` BOM(`org.springframework.ai:spring-ai-bom:2.1.0`) 및 4종 공급자 스타터(`spring-ai-starter-model-google-genai`, `spring-ai-starter-model-openai`, `spring-ai-starter-model-anthropic`, `spring-ai-starter-model-ollama`), `spring.ai.retry.max-attempts=1` · `spring.ai.retry.on-client-errors=false` · `spring.ai.anthropic.max-retries=0`.
+  - Spring AI `2.1.0` BOM(`org.springframework.ai:spring-ai-bom:2.1.0`) 및 4종 공급자 스타터(`spring-ai-starter-model-google-genai`, `spring-ai-starter-model-openai`, `spring-ai-starter-model-anthropic`, `spring-ai-starter-model-ollama`), `spring.ai.retry.max-attempts=1` · `spring.ai.retry.on-client-errors=false` · `spring.ai.openai.max-retries=0` · `spring.ai.anthropic.max-retries=0`(각 하위 SDK의 암묵적 `429` 재시도까지 차단).
 - **로컬 WSL 환경 점검 결과 (해소 필요)**: Windows 호스트에는 `jdk-21`과 Docker Desktop이 설치되어 있으나, WSL Ubuntu에는 Linux JDK 21과 Docker WSL2 통합이 활성화되어 있지 않다. 1단계 백엔드 빌드·테스트 실행 전에 WSL Linux JDK 21 준비 및 Docker Desktop WSL2 연동 상태를 확인한다.
 
 ## 진행 순서
 
-- [ ] **Phase 0 · 로컬 개발 환경 준비**: WSL Ubuntu에 Linux JDK 21(Gradle Wrapper 빌드용) 및 Docker WSL2 연동(PostgreSQL · Testcontainers 실행용) 확인. 검증: `java -version`, `docker compose version`.
+- [ ] **Phase 0 · 로컬 개발 환경 준비 및 Phase 1 착수 게이트**:
+  - WSL Ubuntu에 Linux JDK 21(Gradle Wrapper 빌드용) 및 Docker WSL2 데몬 연동(PostgreSQL · Testcontainers 실행용) 확인. 검증: `java -version`, `docker info`, `docker compose version`.
+  - Phase 1 중복 판정 구현 전 **주요 업무 핑거프린트 유사도 임계값**(예: 동일 후보군 내 토큰 Jaccard `>= 0.80` 제안)을 사용자와 확정하고 경계값(임계값 직전/직후) 테스트 사례에 반영한다.
 - [ ] **Phase 1 · 백엔드 기반 + PostgreSQL(Flyway V1) + 공개 ATS 3종 수집 배치 (`PR A`)**:
   - `docker-compose.yml`(PostgreSQL + 백엔드 서비스 뼈대), `backend/` Gradle(Java 21 · Spring Boot `4.2.0`) 스캐폴드, `.gitignore`에 Java/Gradle 산출물(`.gradle/`, `build/`) 반영.
   - Flyway `V1__init_schema.sql`(설계 9개 테이블 + `ats_company_sources` 26개사 화이트리스트 시드 + 초기 `skills`/`skill_aliases` 사전).
-  - Greenhouse · Lever · Ashby `RestClient` 커넥터, 국내 IT·텍스트 필터, 후보 키(`dedup_candidate_key`) + 주요 업무 핑거프린트(`responsibilities_fingerprint`) 중복 제거, 메모리 내 HTML 정제(`Jsoup`)·PII 마스킹, 마감(`CLOSED`) 상태 갱신.
-  - 검증: `./gradlew test`(수집·중복 제거·PII 마스킹 단위 테스트 + WireMock/Testcontainers PostgreSQL 통합 테스트), `node scripts/check-docs.mjs`.
+  - Greenhouse · Lever · Ashby `RestClient` 커넥터, 국내 IT·텍스트 필터, 후보 키(`dedup_candidate_key`) + 확정 임계값 기반 주요 업무 핑거프린트(`responsibilities_fingerprint`) 중복 제거, 메모리 내 HTML 정제(`Jsoup`)·PII 마스킹, 마감(`CLOSED`) 상태 갱신.
+  - 검증: `./gradlew test`(수집·중복 제거 경계값·PII 마스킹 단위 테스트 + WireMock/Testcontainers PostgreSQL 통합 테스트), `node scripts/check-docs.mjs`.
 - [ ] **Phase 2 · `Spring AI 2.1` 멀티 LLM 추출 + `429` 중단/재개 + 정규화·분류·6개월 집계 (`PR B`)**:
   - `roleatlas.llm.provider` 단일 활성 `ChatClient` 구성(`google-genai` / `openai` / `anthropic` / `ollama`), 프롬프트 인젝션 방어 구분자 + `useProviderStructuredOutput()` 구조화 추출 + 원문 대조 검증(grounding check) + 미확인 출처 원문 문장·본문 DB 미저장 강제.
-  - `429` 분기 제어(RPM 백오프 최대 2회 / RPD 즉시 `PAUSED_RATE_LIMIT` 중단·익일 재개, 자동 유료 과금·자동 Ollama 전환 금지).
+  - `429` 분기 제어(Spring AI 및 OpenAI·Anthropic 하위 SDK 재시도 0 고정 + 자체 오케스트레이터에서 RPM 백오프 최대 2회 / RPD 즉시 `PAUSED_RATE_LIMIT` 중단·익일 재개, 자동 유료 과금·자동 Ollama 전환 금지).
   - 기술 정규화(`skills`/`skill_aliases`) + 10종 대표 직무 분류 + 최근 6개월 누적 수요 집계 SQL(`role_summary_snapshots`, `role_item_demand_snapshots`).
-  - 검증: Mock `ChatModel` + Testcontainers PostgreSQL 통합 테스트(명세 파이프라인 사례 1~5, 집계 사례 1~5, `429` 중단·재개 및 Ollama 자동 미전환 검증) + 실측 공고 20~30건 샘플로 기본 LLM 공급자 품질·속도 평가.
+  - 검증: Mock `ChatModel`·HTTP 목 서버 + Testcontainers PostgreSQL 통합 테스트(명세 파이프라인 사례 1~5, 집계 사례 1~5, `429` 실제 요청 횟수 검증 및 중단·재개·Ollama 자동 미전환 검증) + 실측 공고 20~30건 샘플로 기본 LLM 공급자 품질·속도 평가.
 - [ ] **Phase 3 · 무로그인 조회 REST API (`PR C`)**:
   - `GET /api/v1/roles`, `GET /api/v1/roles/{roleCode}/demand`, `GET /api/v1/roles/{roleCode}/items/{skillId}/evidence`, `GET /api/v1/health`.
   - 집계 수치와 근거 `totalCount` 1:1 정합성, `ALL` 보기에서 필수+우대 동시 공고 1행 통합, 빈 직무(`percentage: null`) 및 `CLOSED`/`UNAVAILABLE` 응답 검증.
@@ -47,7 +49,7 @@
 
 | 확인 항목 | 결과 |
 | --- | --- |
-| Context7 공식 문서 확인 (Spring Boot `4.2.0` · Spring AI `2.1.0`) | `spring-boot-starter-webmvc`, `spring-boot-starter-restclient`, `spring-boot-starter-flyway`, `spring-ai-bom:2.1.0`, 4종 모델 스타터 및 `spring.ai.retry`·`spring.ai.anthropic.max-retries` 확인 완료 |
+| Context7 공식 문서 확인 (Spring Boot `4.2.0` · Spring AI `2.1.0`) | `spring-boot-starter-webmvc`, `spring-boot-starter-restclient`, `spring-boot-starter-flyway`, `spring-ai-bom:2.1.0`, 4종 모델 스타터 및 `spring.ai.retry`·`spring.ai.openai.max-retries`·`spring.ai.anthropic.max-retries` 확인 완료 |
 | 실행 계획 문서 연결 및 목차 검증 | `node scripts/check-docs.mjs` 통과 (`Markdown 61개 · 개별 기획 16개 · 기능 명세 3개 · 프로젝트 스킬 7개`) |
 
 ## 다음 작업자에게
