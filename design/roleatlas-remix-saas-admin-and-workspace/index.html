@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ko" data-theme="forest-ochre">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RoleAtlas — IT 직무별 채용 공고 요구 역량</title>
+  <meta name="description" content="국내 IT 채용 공고 기반 직무별 핵심 기술 스택 출현 빈도, 신입 vs 경력 요구 역량 비교, 필수·우대 키워드를 한눈에 탐색하는 RoleAtlas 대시보드." />
+  <meta property="og:title" content="RoleAtlas — IT 직무별 채용 공고 요구 역량" />
+  <meta property="og:description" content="국내 IT 채용 공고 기반 직무별 핵심 기술 스택 출현 빈도, 신입 vs 경력 요구 역량 비교, 필수·우대 키워드를 한눈에 탐색하는 RoleAtlas 대시보드." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Sans+KR:wght@400;500;600;700&family=Urbanist:wght@600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    (function () {
+      try {
+        var valid = {
+          'forest-ochre': true,
+          'forest-dark': true,
+          'lavender-press': true,
+          'newsprint': true,
+          'night-edition': true,
+          'gazette-mono': true,
+          'swiss-poster': true,
+          'riso-pastel': true
+        };
+        var saved = localStorage.getItem('roleatlas.theme');
+        if (saved === 'light') saved = 'forest-ochre';
+        if (saved === 'dark') saved = 'forest-dark';
+        if (saved && valid[saved]) {
+          document.documentElement.setAttribute('data-theme', saved);
+        }
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module" src="/src/main.tsx"></script>
+</body>
+</html>

@@ -1,0 +1,784 @@
+/* ==========================================================================
+   RoleAtlas — Design Tokens (8-Theme WCAG 2.2 AA High-Contrast Architecture)
+   Default Theme: forest-ochre (warm-paper light mode)
+   All 8 themes re-skin page, masthead, cards, SVG charts, tables, filters,
+   and the Theme Settings drawer instantly with zero layout shift.
+   ========================================================================== */
+
+:root,
+[data-theme="forest-ochre"] {
+  color-scheme: light;
+
+  /* Semantic Surface & Ink Tokens (Default — Forest & Ochre Light) */
+  --bg-page: #F4F2EC;
+  --bg-header: rgba(244, 242, 236, 0.94);
+  --header-ink: #1A2522;
+  --header-ink-soft: #485651;
+  --header-border: #DDD8CC;
+  --header-underline: #1E2A27;
+  --header-btn-bg: #FFFFFF;
+  --header-btn-border: #C9C2B4;
+  --header-btn-hover: #FAF9F5;
+  --header-btn-ink: #1A2522;
+
+  --drawer-header-bg: #233A2E;
+  --drawer-header-ink: #FFFFFF;
+  --drawer-header-border: rgba(255, 255, 255, 0.34);
+  --drawer-surface: #FFFFFF;
+  --drawer-surface-hover: #F6F4EC;
+  --drawer-footer-bg: #FAF9F5;
+  --drawer-ink: #1A2522;
+  --drawer-ink-soft: #485651;
+  --drawer-ink-muted: #66736E;
+  --drawer-border: #DCD7CA;
+  --drawer-check-fill: #1A2522;
+
+  --bg-surface: #FFFFFF;
+  --bg-surface-alt: #FFFFFF;
+  --bg-surface-elevated: #FAF9F5;
+  --bg-inset: #EFECE4;
+  --bg-paper-inset: #F6F4EC;
+
+  --ink-primary: #1A2522;
+  --ink-secondary: #485651;
+  --ink-muted: #62706B;
+  --ink-on-paper: #1A2522;
+  --ink-on-paper-soft: #485651;
+  --ink-on-paper-muted: #62706B;
+  --ink-on-accent: #FFFFFF;
+
+  --border-subtle: #DDD8CC;
+  --border-strong: #C5BEB0;
+  --border-on-paper: #E2DDD2;
+  --border-on-paper-strong: #C9C2B4;
+
+  /* Interactive Controls */
+  --accent: #1E2A27;
+  --accent-hover: #2E3F3B;
+  --accent-secondary: #B84E1A;
+  --accent-junior: #2F5E3A;
+  --accent-senior: #B84E1A;
+  --accent-required: #1E2A27;
+  --accent-preferred: #785E47;
+
+  /* Surface Interaction & Skill Checked Tokens */
+  --paper-hover: rgba(30, 42, 39, 0.045);
+  --paper-active: rgba(30, 42, 39, 0.075);
+  --paper-detail-bg: rgba(30, 42, 39, 0.03);
+  --skill-checked-bg: #1A2522;
+  --skill-checked-ink: #FFFFFF;
+  --skill-check-bg: #2F5E3A;
+  --skill-check-ink: #FFFFFF;
+
+  /* Chart Surface Tokens */
+  --chart-surface: #FFFFFF;
+  --chart-ink: #1A2522;
+  --chart-ink-soft: #4F5D58;
+  --chart-grid: rgba(26, 37, 34, 0.09);
+  --chart-axis: rgba(26, 37, 34, 0.24);
+  --chart-track: #ECE8DE;
+  --chart-bar-primary: #1E2A27;
+  --chart-bar-peak: #C85C24;
+  --chart-bar-secondary: #8C735B;
+  --chart-dot-stroke: #FFFFFF;
+
+  /* Tooltip & Toast */
+  --tooltip-bg: #1A2522;
+  --tooltip-ink: #F7F6F2;
+  --tooltip-muted: #C2CCC8;
+  --tooltip-border: #33433E;
+
+  /* Segmented Control */
+  --seg-bg: #E9E5DB;
+  --seg-border: #D6D0C2;
+  --seg-ink: #47544F;
+  --seg-active-bg: #1E2A27;
+  --seg-active-ink: #F7F6F2;
+
+  /* Segmented Control on Section Card */
+  --seg-card-bg: #EFECE4;
+  --seg-card-ink: #485651;
+  --seg-card-active-bg: #1E2A27;
+  --seg-card-active-ink: #FFFFFF;
+
+  /* Typography */
+  --font-display: 'Urbanist', 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Spacing & Geometry (Invariant across all themes) */
+  --container-max: 1240px;
+  --gutter: 28px;
+  --gap-section: 28px;
+  --pad-card: 28px;
+  --r-card: 18px;
+  --r-inner: 12px;
+  --r-control: 10px;
+  --r-pill: 9999px;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-fast: 150ms;
+  --dur-med: 240ms;
+  --dur-chart: 560ms;
+}
+
+/* ==========================================================================
+   Theme 2: Forest Dark (Original RoleAtlas Dark Green)
+   ========================================================================== */
+[data-theme="forest-dark"] {
+  color-scheme: dark;
+
+  --bg-page: #141C19;
+  --bg-header: rgba(20, 28, 25, 0.94);
+  --header-ink: #ECECE4;
+  --header-ink-soft: #B9C2BC;
+  --header-border: #313F39;
+  --header-underline: #D4E07D;
+  --header-btn-bg: #1D2723;
+  --header-btn-border: #3C4D46;
+  --header-btn-hover: #27342E;
+  --header-btn-ink: #ECECE4;
+
+  --drawer-header-bg: #23342C;
+  --drawer-header-ink: #ECECE4;
+  --drawer-header-border: rgba(236, 236, 228, 0.3);
+  --drawer-surface: #18211E;
+  --drawer-surface-hover: #212E29;
+  --drawer-footer-bg: #141C19;
+  --drawer-ink: #ECECE4;
+  --drawer-ink-soft: #B7C1BB;
+  --drawer-ink-muted: #8FA098;
+  --drawer-border: #2E3C36;
+  --drawer-check-fill: #D4E07D;
+
+  --bg-surface: #1D2723;
+  --bg-surface-alt: #1D2723;
+  --bg-surface-elevated: #27342E;
+  --bg-inset: #17201C;
+  --bg-paper-inset: #18211E;
+
+  --ink-primary: #ECECE4;
+  --ink-secondary: #B9C2BC;
+  --ink-muted: #8FA098;
+  --ink-on-paper: #ECECE4;
+  --ink-on-paper-soft: #B7C1BB;
+  --ink-on-paper-muted: #8A9B93;
+  --ink-on-accent: #18221E;
+
+  --border-subtle: #313F39;
+  --border-strong: #495952;
+  --border-on-paper: #2E3C36;
+  --border-on-paper-strong: #465750;
+
+  --accent: #D4E07D;
+  --accent-hover: #E1EB96;
+  --accent-secondary: #EE874E;
+  --accent-junior: #82C788;
+  --accent-senior: #EE874E;
+  --accent-required: #D4E07D;
+  --accent-preferred: #8BA49B;
+
+  --paper-hover: rgba(236, 236, 228, 0.055);
+  --paper-active: rgba(236, 236, 228, 0.09);
+  --paper-detail-bg: rgba(12, 18, 15, 0.42);
+  --skill-checked-bg: #D4E07D;
+  --skill-checked-ink: #17211E;
+  --skill-check-bg: #17211E;
+  --skill-check-ink: #D4E07D;
+
+  --chart-surface: #1D2723;
+  --chart-ink: #ECECE4;
+  --chart-ink-soft: #96A69E;
+  --chart-grid: rgba(236, 236, 228, 0.08);
+  --chart-axis: rgba(236, 236, 228, 0.22);
+  --chart-track: #2B3832;
+  --chart-bar-primary: #D4E07D;
+  --chart-bar-peak: #EE874E;
+  --chart-bar-secondary: #7B968C;
+  --chart-dot-stroke: #1D2723;
+
+  --tooltip-bg: #111816;
+  --tooltip-ink: #F2F2EC;
+  --tooltip-muted: #A9B7B1;
+  --tooltip-border: #3F4E48;
+
+  --seg-bg: #151E1B;
+  --seg-border: #313F39;
+  --seg-ink: #B2BDB6;
+  --seg-active-bg: #D4E07D;
+  --seg-active-ink: #17211E;
+
+  --seg-card-bg: #141C19;
+  --seg-card-ink: #A3B1AA;
+  --seg-card-active-bg: #D4E07D;
+  --seg-card-active-ink: #17211E;
+}
+
+/* ==========================================================================
+   Theme 3: Lavender Press (Violet Masthead + Lilac Paper + Vermilion)
+   ========================================================================== */
+[data-theme="lavender-press"] {
+  color-scheme: light;
+
+  --bg-page: #F2EFFA;
+  --bg-header: #6342F5;
+  --header-ink: #FFFFFF;
+  --header-ink-soft: rgba(255, 255, 255, 0.84);
+  --header-border: rgba(255, 255, 255, 0.18);
+  --header-underline: #FFFFFF;
+  --header-btn-bg: rgba(255, 255, 255, 0.14);
+  --header-btn-border: rgba(255, 255, 255, 0.36);
+  --header-btn-hover: rgba(255, 255, 255, 0.24);
+  --header-btn-ink: #FFFFFF;
+
+  --drawer-header-bg: #6342F5;
+  --drawer-header-ink: #FFFFFF;
+  --drawer-header-border: rgba(255, 255, 255, 0.42);
+  --drawer-surface: #FFFFFF;
+  --drawer-surface-hover: #F5F2FC;
+  --drawer-footer-bg: #F8F6FD;
+  --drawer-ink: #1D1833;
+  --drawer-ink-soft: #4A4366;
+  --drawer-ink-muted: #665E85;
+  --drawer-border: #DCD6EE;
+  --drawer-check-fill: #1D1833;
+
+  --bg-surface: #FFFFFF;
+  --bg-surface-alt: #FFFFFF;
+  --bg-surface-elevated: #F8F6FD;
+  --bg-inset: #EBE6F7;
+  --bg-paper-inset: #F6F3FC;
+
+  --ink-primary: #1D1833;
+  --ink-secondary: #494266;
+  --ink-muted: #665E85;
+  --ink-on-paper: #1D1833;
+  --ink-on-paper-soft: #494266;
+  --ink-on-paper-muted: #665E85;
+  --ink-on-accent: #FFFFFF;
+
+  --border-subtle: #DED8F0;
+  --border-strong: #C5BCE3;
+  --border-on-paper: #E2DCF2;
+  --border-on-paper-strong: #C9C0E5;
+
+  --accent: #5A38EA;
+  --accent-hover: #4A2BD6;
+  --accent-secondary: #C73E26;
+  --accent-junior: #3F51D9;
+  --accent-senior: #C73E26;
+  --accent-required: #5A38EA;
+  --accent-preferred: #7C5EB5;
+
+  --paper-hover: rgba(99, 66, 245, 0.05);
+  --paper-active: rgba(99, 66, 245, 0.085);
+  --paper-detail-bg: rgba(99, 66, 245, 0.035);
+  --skill-checked-bg: #5A38EA;
+  --skill-checked-ink: #FFFFFF;
+  --skill-check-bg: #FFFFFF;
+  --skill-check-ink: #5A38EA;
+
+  --chart-surface: #FFFFFF;
+  --chart-ink: #1D1833;
+  --chart-ink-soft: #544C73;
+  --chart-grid: rgba(29, 24, 51, 0.085);
+  --chart-axis: rgba(29, 24, 51, 0.22);
+  --chart-track: #ECE7F8;
+  --chart-bar-primary: #6342F5;
+  --chart-bar-peak: #E2583E;
+  --chart-bar-secondary: #9272E8;
+  --chart-dot-stroke: #FFFFFF;
+
+  --tooltip-bg: #1D1833;
+  --tooltip-ink: #F8F6FD;
+  --tooltip-muted: #C6BFE0;
+  --tooltip-border: #3B3363;
+
+  --seg-bg: #EAE4F7;
+  --seg-border: #D5CCE9;
+  --seg-ink: #4A4366;
+  --seg-active-bg: #5A38EA;
+  --seg-active-ink: #FFFFFF;
+
+  --seg-card-bg: #EFEBF9;
+  --seg-card-ink: #4A4366;
+  --seg-card-active-bg: #5A38EA;
+  --seg-card-active-ink: #FFFFFF;
+}
+
+/* ==========================================================================
+   Theme 4: Newsprint (Warm Uncoated Stock + Ink Black + Cobalt & Brick)
+   ========================================================================== */
+[data-theme="newsprint"] {
+  color-scheme: light;
+
+  --bg-page: #F3EFE6;
+  --bg-header: #1C1B18;
+  --header-ink: #FAF7F0;
+  --header-ink-soft: rgba(250, 247, 240, 0.78);
+  --header-border: #32302B;
+  --header-underline: #FAF7F0;
+  --header-btn-bg: rgba(250, 247, 240, 0.1);
+  --header-btn-border: rgba(250, 247, 240, 0.34);
+  --header-btn-hover: rgba(250, 247, 240, 0.18);
+  --header-btn-ink: #FAF7F0;
+
+  --drawer-header-bg: #1C1B18;
+  --drawer-header-ink: #FAF7F0;
+  --drawer-header-border: rgba(250, 247, 240, 0.38);
+  --drawer-surface: #FAF7F0;
+  --drawer-surface-hover: #F1ECE1;
+  --drawer-footer-bg: #F3EFE6;
+  --drawer-ink: #1C1B18;
+  --drawer-ink-soft: #4B4840;
+  --drawer-ink-muted: #686359;
+  --drawer-border: #D9D2C4;
+  --drawer-check-fill: #1C1B18;
+
+  --bg-surface: #FAF7F0;
+  --bg-surface-alt: #FAF7F0;
+  --bg-surface-elevated: #F5F1E7;
+  --bg-inset: #EAE4D6;
+  --bg-paper-inset: #F1ECE0;
+
+  --ink-primary: #1C1B18;
+  --ink-secondary: #4B4840;
+  --ink-muted: #666157;
+  --ink-on-paper: #1C1B18;
+  --ink-on-paper-soft: #4B4840;
+  --ink-on-paper-muted: #666157;
+  --ink-on-accent: #FFFFFF;
+
+  --border-subtle: #DBD4C5;
+  --border-strong: #C2B9A7;
+  --border-on-paper: #DED8CA;
+  --border-on-paper-strong: #C4BCA9;
+
+  --accent: #1E447C;
+  --accent-hover: #173766;
+  --accent-secondary: #9F3223;
+  --accent-junior: #1E447C;
+  --accent-senior: #9F3223;
+  --accent-required: #1C1B18;
+  --accent-preferred: #6F6049;
+
+  --paper-hover: rgba(28, 27, 24, 0.045);
+  --paper-active: rgba(28, 27, 24, 0.08);
+  --paper-detail-bg: rgba(28, 27, 24, 0.035);
+  --skill-checked-bg: #1C1B18;
+  --skill-checked-ink: #FAF7F0;
+  --skill-check-bg: #234E8C;
+  --skill-check-ink: #FFFFFF;
+
+  --chart-surface: #FAF7F0;
+  --chart-ink: #1C1B18;
+  --chart-ink-soft: #524E46;
+  --chart-grid: rgba(28, 27, 24, 0.09);
+  --chart-axis: rgba(28, 27, 24, 0.25);
+  --chart-track: #E8E2D4;
+  --chart-bar-primary: #234E8C;
+  --chart-bar-peak: #A93B2B;
+  --chart-bar-secondary: #7C6A50;
+  --chart-dot-stroke: #FAF7F0;
+
+  --tooltip-bg: #1C1B18;
+  --tooltip-ink: #FAF7F0;
+  --tooltip-muted: #CCC6B8;
+  --tooltip-border: #3B3932;
+
+  --seg-bg: #E8E2D4;
+  --seg-border: #D2CBB9;
+  --seg-ink: #4B4840;
+  --seg-active-bg: #1C1B18;
+  --seg-active-ink: #FAF7F0;
+
+  --seg-card-bg: #EAE4D6;
+  --seg-card-ink: #4B4840;
+  --seg-card-active-bg: #1C1B18;
+  --seg-card-active-ink: #FAF7F0;
+}
+
+/* ==========================================================================
+   Theme 5: Night Edition (Charcoal Dark + Warm Amber Masthead)
+   ========================================================================== */
+[data-theme="night-edition"] {
+  color-scheme: dark;
+
+  --bg-page: #121316;
+  --bg-header: #F2B84B;
+  --header-ink: #141519;
+  --header-ink-soft: rgba(20, 21, 25, 0.78);
+  --header-border: rgba(20, 21, 25, 0.16);
+  --header-underline: #141519;
+  --header-btn-bg: rgba(20, 21, 25, 0.1);
+  --header-btn-border: rgba(20, 21, 25, 0.34);
+  --header-btn-hover: rgba(20, 21, 25, 0.18);
+  --header-btn-ink: #141519;
+
+  --drawer-header-bg: #F2B84B;
+  --drawer-header-ink: #141519;
+  --drawer-header-border: rgba(20, 21, 25, 0.36);
+  --drawer-surface: #181A1F;
+  --drawer-surface-hover: #21242B;
+  --drawer-footer-bg: #121316;
+  --drawer-ink: #F2F3F7;
+  --drawer-ink-soft: #B8BCC8;
+  --drawer-ink-muted: #8E93A3;
+  --drawer-border: #2C303A;
+  --drawer-check-fill: #F2B84B;
+
+  --bg-surface: #1B1D22;
+  --bg-surface-alt: #1B1D22;
+  --bg-surface-elevated: #24272E;
+  --bg-inset: #15171B;
+  --bg-paper-inset: #16181D;
+
+  --ink-primary: #F2F3F7;
+  --ink-secondary: #B8BCC8;
+  --ink-muted: #8E93A3;
+  --ink-on-paper: #F2F3F7;
+  --ink-on-paper-soft: #B8BCC8;
+  --ink-on-paper-muted: #8E93A3;
+  --ink-on-accent: #141519;
+
+  --border-subtle: #2C303A;
+  --border-strong: #414654;
+  --border-on-paper: #2A2E38;
+  --border-on-paper-strong: #3E4352;
+
+  --accent: #F2B84B;
+  --accent-hover: #F7C96F;
+  --accent-secondary: #F58967;
+  --accent-junior: #8AA6FF;
+  --accent-senior: #F58967;
+  --accent-required: #F2B84B;
+  --accent-preferred: #BFA0F5;
+
+  --paper-hover: rgba(242, 243, 247, 0.055);
+  --paper-active: rgba(242, 243, 247, 0.09);
+  --paper-detail-bg: rgba(9, 10, 12, 0.48);
+  --skill-checked-bg: #F2B84B;
+  --skill-checked-ink: #141519;
+  --skill-check-bg: #141519;
+  --skill-check-ink: #F2B84B;
+
+  --chart-surface: #1B1D22;
+  --chart-ink: #F2F3F7;
+  --chart-ink-soft: #9CA1B0;
+  --chart-grid: rgba(242, 243, 247, 0.085);
+  --chart-axis: rgba(242, 243, 247, 0.22);
+  --chart-track: #272A33;
+  --chart-bar-primary: #7C9BFF;
+  --chart-bar-peak: #F07E5A;
+  --chart-bar-secondary: #C69BF5;
+  --chart-dot-stroke: #1B1D22;
+
+  --tooltip-bg: #0D0E11;
+  --tooltip-ink: #F5F6FA;
+  --tooltip-muted: #A9AEBD;
+  --tooltip-border: #383D4A;
+
+  --seg-bg: #14161A;
+  --seg-border: #2C303A;
+  --seg-ink: #B3B8C4;
+  --seg-active-bg: #F2B84B;
+  --seg-active-ink: #141519;
+
+  --seg-card-bg: #131519;
+  --seg-card-ink: #A7ACBA;
+  --seg-card-active-bg: #F2B84B;
+  --seg-card-active-ink: #141519;
+}
+
+/* ==========================================================================
+   Theme 6: Gazette Mono (Pure White + Crisp Black Monochrome)
+   ========================================================================== */
+[data-theme="gazette-mono"] {
+  color-scheme: light;
+
+  --bg-page: #F5F5F5;
+  --bg-header: #111111;
+  --header-ink: #FFFFFF;
+  --header-ink-soft: rgba(255, 255, 255, 0.78);
+  --header-border: #2A2A2A;
+  --header-underline: #FFFFFF;
+  --header-btn-bg: rgba(255, 255, 255, 0.1);
+  --header-btn-border: rgba(255, 255, 255, 0.36);
+  --header-btn-hover: rgba(255, 255, 255, 0.2);
+  --header-btn-ink: #FFFFFF;
+
+  --drawer-header-bg: #111111;
+  --drawer-header-ink: #FFFFFF;
+  --drawer-header-border: rgba(255, 255, 255, 0.4);
+  --drawer-surface: #FFFFFF;
+  --drawer-surface-hover: #F4F4F4;
+  --drawer-footer-bg: #FAFAFA;
+  --drawer-ink: #111111;
+  --drawer-ink-soft: #4A4A4A;
+  --drawer-ink-muted: #696969;
+  --drawer-border: #DCDCDC;
+  --drawer-check-fill: #111111;
+
+  --bg-surface: #FFFFFF;
+  --bg-surface-alt: #FFFFFF;
+  --bg-surface-elevated: #F8F8F8;
+  --bg-inset: #EDEDED;
+  --bg-paper-inset: #F6F6F6;
+
+  --ink-primary: #111111;
+  --ink-secondary: #484848;
+  --ink-muted: #666666;
+  --ink-on-paper: #111111;
+  --ink-on-paper-soft: #484848;
+  --ink-on-paper-muted: #666666;
+  --ink-on-accent: #FFFFFF;
+
+  --border-subtle: #DCDCDC;
+  --border-strong: #BDBDBD;
+  --border-on-paper: #E0E0E0;
+  --border-on-paper-strong: #C2C2C2;
+
+  --accent: #111111;
+  --accent-hover: #2E2E2E;
+  --accent-secondary: #4F4F4F;
+  --accent-junior: #262626;
+  --accent-senior: #595959;
+  --accent-required: #111111;
+  --accent-preferred: #6B6B6B;
+
+  --paper-hover: rgba(17, 17, 17, 0.045);
+  --paper-active: rgba(17, 17, 17, 0.08);
+  --paper-detail-bg: rgba(17, 17, 17, 0.03);
+  --skill-checked-bg: #111111;
+  --skill-checked-ink: #FFFFFF;
+  --skill-check-bg: #FFFFFF;
+  --skill-check-ink: #111111;
+
+  --chart-surface: #FFFFFF;
+  --chart-ink: #111111;
+  --chart-ink-soft: #525252;
+  --chart-grid: rgba(17, 17, 17, 0.085);
+  --chart-axis: rgba(17, 17, 17, 0.25);
+  --chart-track: #EAEAEA;
+  --chart-bar-primary: #2B2B2B;
+  --chart-bar-peak: #000000;
+  --chart-bar-secondary: #757575;
+  --chart-dot-stroke: #FFFFFF;
+
+  --tooltip-bg: #111111;
+  --tooltip-ink: #FFFFFF;
+  --tooltip-muted: #CCCCCC;
+  --tooltip-border: #333333;
+
+  --seg-bg: #EBEBEB;
+  --seg-border: #D4D4D4;
+  --seg-ink: #4A4A4A;
+  --seg-active-bg: #111111;
+  --seg-active-ink: #FFFFFF;
+
+  --seg-card-bg: #EFEFEF;
+  --seg-card-ink: #4A4A4A;
+  --seg-card-active-bg: #111111;
+  --seg-card-active-ink: #FFFFFF;
+}
+
+/* ==========================================================================
+   Theme 7: Swiss Poster (International Typographic Red + Black + Cobalt)
+   ========================================================================== */
+[data-theme="swiss-poster"] {
+  color-scheme: light;
+
+  --bg-page: #F6F5F1;
+  --bg-header: #C9181A;
+  --header-ink: #FFFFFF;
+  --header-ink-soft: rgba(255, 255, 255, 0.86);
+  --header-border: rgba(255, 255, 255, 0.2);
+  --header-underline: #FFFFFF;
+  --header-btn-bg: rgba(255, 255, 255, 0.14);
+  --header-btn-border: rgba(255, 255, 255, 0.42);
+  --header-btn-hover: rgba(255, 255, 255, 0.24);
+  --header-btn-ink: #FFFFFF;
+
+  --drawer-header-bg: #C9181A;
+  --drawer-header-ink: #FFFFFF;
+  --drawer-header-border: rgba(255, 255, 255, 0.45);
+  --drawer-surface: #FFFFFF;
+  --drawer-surface-hover: #FAF6F5;
+  --drawer-footer-bg: #F8F7F4;
+  --drawer-ink: #111111;
+  --drawer-ink-soft: #444444;
+  --drawer-ink-muted: #666666;
+  --drawer-border: #DCDAD3;
+  --drawer-check-fill: #C9181A;
+
+  --bg-surface: #FFFFFF;
+  --bg-surface-alt: #FFFFFF;
+  --bg-surface-elevated: #FAF9F6;
+  --bg-inset: #ECEAE4;
+  --bg-paper-inset: #F6F5F0;
+
+  --ink-primary: #111111;
+  --ink-secondary: #444444;
+  --ink-muted: #636363;
+  --ink-on-paper: #111111;
+  --ink-on-paper-soft: #444444;
+  --ink-on-paper-muted: #636363;
+  --ink-on-accent: #FFFFFF;
+
+  --border-subtle: #DDDAD2;
+  --border-strong: #C2BEB4;
+  --border-on-paper: #E0DDD6;
+  --border-on-paper-strong: #C6C2B8;
+
+  --accent: #B91517;
+  --accent-hover: #9C1113;
+  --accent-secondary: #B91517;
+  --accent-junior: #1B46C2;
+  --accent-senior: #B91517;
+  --accent-required: #111111;
+  --accent-preferred: #1B46C2;
+
+  --paper-hover: rgba(17, 17, 17, 0.045);
+  --paper-active: rgba(201, 24, 26, 0.075);
+  --paper-detail-bg: rgba(17, 17, 17, 0.03);
+  --skill-checked-bg: #111111;
+  --skill-checked-ink: #FFFFFF;
+  --skill-check-bg: #C9181A;
+  --skill-check-ink: #FFFFFF;
+
+  --chart-surface: #FFFFFF;
+  --chart-ink: #111111;
+  --chart-ink-soft: #4D4D4D;
+  --chart-grid: rgba(17, 17, 17, 0.09);
+  --chart-axis: rgba(17, 17, 17, 0.25);
+  --chart-track: #ECEAE4;
+  --chart-bar-primary: #111111;
+  --chart-bar-peak: #C9181A;
+  --chart-bar-secondary: #1D4ED8;
+  --chart-dot-stroke: #FFFFFF;
+
+  --tooltip-bg: #111111;
+  --tooltip-ink: #FFFFFF;
+  --tooltip-muted: #CCCCCC;
+  --tooltip-border: #383838;
+
+  --seg-bg: #EBE9E2;
+  --seg-border: #D4D1C8;
+  --seg-ink: #444444;
+  --seg-active-bg: #C9181A;
+  --seg-active-ink: #FFFFFF;
+
+  --seg-card-bg: #EBE9E2;
+  --seg-card-ink: #444444;
+  --seg-card-active-bg: #C9181A;
+  --seg-card-active-ink: #FFFFFF;
+}
+
+/* ==========================================================================
+   Theme 8: Riso Pastel (Cream Risograph Stock + Pink & Medium Blue)
+   ========================================================================== */
+[data-theme="riso-pastel"] {
+  color-scheme: light;
+
+  --bg-page: #FAF6EC;
+  --bg-header: #C92166;
+  --header-ink: #FFFFFF;
+  --header-ink-soft: rgba(255, 255, 255, 0.86);
+  --header-border: rgba(255, 255, 255, 0.22);
+  --header-underline: #FFFFFF;
+  --header-btn-bg: rgba(255, 255, 255, 0.14);
+  --header-btn-border: rgba(255, 255, 255, 0.42);
+  --header-btn-hover: rgba(255, 255, 255, 0.24);
+  --header-btn-ink: #FFFFFF;
+
+  --drawer-header-bg: #C92166;
+  --drawer-header-ink: #FFFFFF;
+  --drawer-header-border: rgba(255, 255, 255, 0.45);
+  --drawer-surface: #FFFDF7;
+  --drawer-surface-hover: #F7F1E3;
+  --drawer-footer-bg: #FAF6EC;
+  --drawer-ink: #1E2230;
+  --drawer-ink-soft: #484E61;
+  --drawer-ink-muted: #656C80;
+  --drawer-border: #E2DAC8;
+  --drawer-check-fill: #C92166;
+
+  --bg-surface: #FFFDF7;
+  --bg-surface-alt: #FFFDF7;
+  --bg-surface-elevated: #F8F3E6;
+  --bg-inset: #F2ECDD;
+  --bg-paper-inset: #F7F2E5;
+
+  --ink-primary: #1E2230;
+  --ink-secondary: #484E61;
+  --ink-muted: #646B80;
+  --ink-on-paper: #1E2230;
+  --ink-on-paper-soft: #484E61;
+  --ink-on-paper-muted: #646B80;
+  --ink-on-accent: #FFFFFF;
+
+  --border-subtle: #E2DAC8;
+  --border-strong: #C9BFA9;
+  --border-on-paper: #E5DEC9;
+  --border-on-paper-strong: #CCC2AB;
+
+  --accent: #0062A3;
+  --accent-hover: #004F85;
+  --accent-secondary: #B81B5C;
+  --accent-junior: #0062A3;
+  --accent-senior: #B81B5C;
+  --accent-required: #0062A3;
+  --accent-preferred: #007474;
+
+  --paper-hover: rgba(0, 119, 194, 0.055);
+  --paper-active: rgba(201, 33, 102, 0.08);
+  --paper-detail-bg: rgba(0, 119, 194, 0.035);
+  --skill-checked-bg: #0062A3;
+  --skill-checked-ink: #FFFFFF;
+  --skill-check-bg: #FFFFFF;
+  --skill-check-ink: #0062A3;
+
+  --chart-surface: #FFFDF7;
+  --chart-ink: #1E2230;
+  --chart-ink-soft: #50576B;
+  --chart-grid: rgba(30, 34, 48, 0.085);
+  --chart-axis: rgba(30, 34, 48, 0.22);
+  --chart-track: #EFE8D8;
+  --chart-bar-primary: #0077C2;
+  --chart-bar-peak: #D6246E;
+  --chart-bar-secondary: #008B8B;
+  --chart-dot-stroke: #FFFDF7;
+
+  --tooltip-bg: #1E2230;
+  --tooltip-ink: #FFFDF7;
+  --tooltip-muted: #C2C7D6;
+  --tooltip-border: #3B4157;
+
+  --seg-bg: #EFE8D8;
+  --seg-border: #D9D0BC;
+  --seg-ink: #484E61;
+  --seg-active-bg: #0062A3;
+  --seg-active-ink: #FFFFFF;
+
+  --seg-card-bg: #F2ECDD;
+  --seg-card-ink: #484E61;
+  --seg-card-active-bg: #0062A3;
+  --seg-card-active-ink: #FFFFFF;
+}
+
+@media (max-width: 768px) {
+  :root,
+  [data-theme="forest-ochre"],
+  [data-theme="forest-dark"],
+  [data-theme="lavender-press"],
+  [data-theme="newsprint"],
+  [data-theme="night-edition"],
+  [data-theme="gazette-mono"],
+  [data-theme="swiss-poster"],
+  [data-theme="riso-pastel"] {
+    --gutter: 16px;
+    --gap-section: 20px;
+    --pad-card: 20px;
+  }
+}
