@@ -1,3 +1,4 @@
 #!/bin/sh
 set -eu
-node scripts/check-docs.mjs
+. "$(dirname "$0")/resolve-node.sh"
+"$NODE" scripts/check-docs.mjs

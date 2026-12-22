@@ -60,6 +60,6 @@
 ## 다음 작업자에게
 
 - Phase 2(`PR B`, `#28`, `5ad0a04`)가 `main`에 병합되었다. 다음 단계는 **Phase 3**(`GET /api/v1/...` 무로그인 조회 REST API) 구현이며, 필요 시 로컬에서 외부 26개사 라이브 ATS 수집 1회 및 공고 20~30건 LLM 샘플 평가를 진행한다.
-- 변경 등급 및 자동 머지 기준은 [REVIEW.md](../../../REVIEW.md)와 [하네스 운영 기준](../../harness.md)을 따른다. CI(`.github/workflows/harness.yml`)에 Gradle 테스트가 포함되므로 핵심 경로(`db/migration/`, `collector/`, `dedup/`, `extraction/`, `llm/`)만 `risk:high`(수동 병합)이며 일반 `backend/` 변경은 CI 통과 시 자동 머지된다.
+- 변경 등급 및 자동 머지 기준은 [REVIEW.md](../../../REVIEW.md)와 [하네스 운영 기준](../../harness.md)을 따른다. CI(`.github/workflows/harness.yml`)에 Gradle 테스트가 포함되므로 핵심 경로(`db/migration/`, `collector/`, `dedup/`, `extraction/`, `llm/`) 및 보안·인증 경로(`auth`, `SecurityConfig` 등)만 `risk:high`(수동 병합)이며 일반 `backend/` 변경은 CI 통과 시 자동 머지된다.
 - 아직 실제 외부 26개사 라이브 ATS 호출과 `docker compose up` 전체 컨테이너 기동은 수행하지 않았으므로(단위/목 서버 + Testcontainers PostgreSQL까지만 검증), Phase 2 이후 통합 검증에서 확인한다.
 - 외부 공개 배포 전까지 공개 ATS 3종 제3자 재사용 약관 확인, 기본 LLM 공급자(20~30건 샘플 평가), 호스팅 서버 벤더 선정을 마무리한다.

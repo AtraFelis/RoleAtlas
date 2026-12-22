@@ -2,6 +2,7 @@
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 SPEC = spec_from_file_location("pr_review_lite", ROOT / ".github/pr-review-lite/review.py")
@@ -78,6 +79,7 @@ class ReviewScoreTest(unittest.TestCase):
             "backend/src/main/java/com/roleatlas/api/JwtProvider.java",
             "backend/src/main/java/com/roleatlas/api/SecurityConfig.java",
             "backend/src/main/java/com/roleatlas/api/TokenAuth.java",
+            "backend/src/main/java/com/roleatlas/auth/spec/AccessPolicy.java",
             "../outside.md",
         ]:
             self.assert_score([changed(path)], "high", 72)
@@ -93,6 +95,38 @@ class ReviewScoreTest(unittest.TestCase):
             "high",
             72,
         )
+
+    def test_ci_status_requires_both_required_checks(self):
+        def mock_gh(runs, combined="success", total=0):
+            def fake(endpoint, *, paginate=False, method="GET", data=None):
+                if endpoint.endswith("/status"):
+                    return {"state": combined, "total_count": total}
+                return runs
+            return fake
+
+        both_ok = [
+            {"name": "RoleAtlas verification", "status": "completed", "conclusion": "success"},
+            {"name": "Backend verification", "status": "completed", "conclusion": "success"},
+        ]
+        only_docs_ok = [
+            {"name": "RoleAtlas verification", "status": "completed", "conclusion": "success"},
+        ]
+        backend_skipped = [
+            {"name": "RoleAtlas verification", "status": "completed", "conclusion": "success"},
+            {"name": "Backend verification", "status": "completed", "conclusion": "skipped"},
+        ]
+        backend_failed = [
+            {"name": "RoleAtlas verification", "status": "completed", "conclusion": "success"},
+            {"name": "Backend verification", "status": "completed", "conclusion": "failure"},
+        ]
+        with patch.object(review, "gh", side_effect=mock_gh(only_docs_ok)):
+            self.assertEqual(review.ci_status("o/r", "sha"), "pending")
+        with patch.object(review, "gh", side_effect=mock_gh(backend_skipped)):
+            self.assertEqual(review.ci_status("o/r", "sha"), "failed")
+        with patch.object(review, "gh", side_effect=mock_gh(backend_failed)):
+            self.assertEqual(review.ci_status("o/r", "sha"), "failed")
+        with patch.object(review, "gh", side_effect=mock_gh(both_ok)):
+            self.assertEqual(review.ci_status("o/r", "sha"), "passed")
 
 
 if __name__ == "__main__":

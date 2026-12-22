@@ -5,8 +5,8 @@ Java 21 · Spring Boot `4.2.0` · Gradle · PostgreSQL(Flyway) 기반 백엔드 
 ## 빠른 명령
 
 ```bash
-cd backend && ./gradlew test --no-daemon
-cd backend && ./gradlew bootJar --no-daemon
+(cd backend && ./gradlew test --no-daemon)
+(cd backend && ./gradlew bootJar --no-daemon)
 ```
 
 통합 테스트(`*IntegrationTest.java`)는 Testcontainers PostgreSQL을 사용하므로 Docker가 켜져 있어야 한다.

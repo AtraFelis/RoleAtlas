@@ -138,6 +138,8 @@ def score(files):
         return False
 
     def presentation_or_tests(path):
+        if path.startswith("backend/src/main/"):
+            return False
         parts = re.split(r"[/._-]+", path)
         return (
             any(part in {"docs", "tests", "test", "spec", "snapshots", "locales", "i18n"}
@@ -493,6 +495,9 @@ def gh(endpoint, *, paginate=False, method="GET", data=None):
     return json.loads(output) if output else None
 
 
+REQUIRED_CHECKS = ("RoleAtlas verification", "Backend verification")
+
+
 def ci_status(repo, head):
     endpoint = f"repos/{repo}/commits/{head}"
     try:
@@ -505,6 +510,12 @@ def ci_status(repo, head):
     combined = status["state"] if status["total_count"] else None
     if conclusions - {"success", "neutral", "skipped"} or combined in {"error", "failure"}:
         return "failed"
+    for required in REQUIRED_CHECKS:
+        matching = [check for check in checks if check.get("name") == required]
+        if not matching or any(check["status"] != "completed" for check in matching):
+            return "pending"
+        if any(check.get("conclusion") != "success" for check in matching):
+            return "failed"
     if any(check["status"] != "completed" for check in checks) or combined == "pending":
         return "pending"
     if "success" in conclusions or combined == "success":
@@ -588,12 +599,12 @@ def github_review(repo, number, expected_head, *, post, merge_if_ready=False, wa
     review = None
     key = os.environ.get("PR_REVIEW_OPENAI_API_KEY")
     marker = f"<!-- {MARKER} {pr['base']['sha']} {expected_head}"
-    posted = set()
+    posted = {}
     if post:
         for item in gh(endpoint + "/reviews?per_page=100", paginate=True):
             body = item.get("body") or ""
             if (item.get("user") or {}).get("login") == "github-actions[bot]":
-                posted.add(body.partition("\n")[0])
+                posted[body.partition("\n")[0]] = item.get("id")
     model = os.environ.get("PR_REVIEW_MODEL") or "gpt-5.3-codex"
     source = "Codex 리뷰 미설정 / Codex review not configured"
     has_review = marker + " codex -->" in posted
@@ -622,6 +633,8 @@ def github_review(repo, number, expected_head, *, post, merge_if_ready=False, wa
     prior = {item["name"] for item in current["labels"]}
     update_label(repo, number, risk["grade"], prior)
     marker += " codex -->" if review else " risk -->"
+    review_id = posted.get(marker)
+    initial_ci = ci
     if has_review or marker in posted:
         print("Review already posted for this diff.")
     else:
@@ -630,10 +643,11 @@ def github_review(repo, number, expected_head, *, post, merge_if_ready=False, wa
              "body": f"**{inline_label(comment)}** · {safe_md(comment['body'])}"}
             for comment in (review or {}).get("comments", [])
         ]
-        gh(endpoint + "/reviews", method="POST", data={
+        created = gh(endpoint + "/reviews", method="POST", data={
             "commit_id": expected_head, "event": "COMMENT", "body": marker + "\n" + body,
             "comments": comments,
         })
+        review_id = created.get("id") if isinstance(created, dict) else None
     if merge_if_ready:
         overall, _, _ = review_summary(risk, review, ci)
         if overall == "red" or awaiting_review or ci == "failed":
@@ -644,6 +658,12 @@ def github_review(repo, number, expected_head, *, post, merge_if_ready=False, wa
         while ci == "pending" and time.monotonic() < deadline:
             time.sleep(30)
             ci = ci_status(repo, expected_head)
+        if review_id and ci != initial_ci:
+            updated = review_md(risk, review, source, ci, awaiting_review=awaiting_review)
+            try:
+                gh(f"{endpoint}/reviews/{review_id}", method="PUT", data={"body": marker + "\n" + updated})
+            except (subprocess.CalledProcessError, ValueError, KeyError, TypeError):
+                pass
         if not merge_allowed(overall, ci):
             print("Merge held by the CI and risk gate.")
             return
