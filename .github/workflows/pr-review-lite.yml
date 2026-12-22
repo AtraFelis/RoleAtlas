@@ -1,6 +1,6 @@
 name: PR Review Lite
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, synchronize, ready_for_review, edited]
 
 permissions:
@@ -23,10 +23,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      # Only the trusted commit that supplied this workflow is checked out.
+      # Check out .github/pr-review-lite from the trusted base branch commit.
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: ${{ github.workflow_sha }}
+          ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
           sparse-checkout: .github/pr-review-lite
       - name: Classify and review the PR diff
