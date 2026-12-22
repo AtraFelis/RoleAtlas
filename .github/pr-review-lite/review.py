@@ -698,7 +698,7 @@ def github_review(repo, number, expected_head, *, post, merge_if_ready=False, wa
             awaiting_review = True
     ci = ci_status(repo, expected_head)
     overall, _, _ = review_summary(risk, review, ci, awaiting_review=awaiting_review)
-    inline_in_body = bool(merge_if_ready and overall != "red" and not awaiting_review and ci != "failed")
+    inline_in_body = bool(merge_if_ready and overall != "red" and not awaiting_review and ci in {"passed", "pending"})
     body = review_md(risk, review, source, ci, awaiting_review=awaiting_review, inline_in_body=inline_in_body)
     print(f"PR #{number} · {risk['score']}/100 · {risk['grade']} · {source}")
     if not post:
