@@ -4,6 +4,10 @@
 # Visual Explainer 로컬 시각화 파일
 /.visual-explainer/
 
+# 로컬 작업 메모·도구 디렉터리
+/.local/
+handoff.md
+
 # 로컬 인증 정보와 환경 변수
 /.aws/
 /.codex/auth.json
@@ -12,25 +16,66 @@
 !.env.example
 !.env.*.example
 !.env.template
+*.pem
+*.key
 
-# Node 의존성과 테스트 결과
+# IDE와 편집기
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+!.vscode/extensions.json
+.eclipse/
+.classpath
+.project
+.settings/
+.fleet/
+*.sublime-workspace
+*.sublime-project
+
+# Node 의존성·빌드·캐시·테스트 결과
 node_modules/
+dist/
+dist-ssr/
+.vite/
+.cache/
+.parcel-cache/
+.eslintcache
+*.tsbuildinfo
 coverage/
 .nyc_output/
 npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
 
 # Java / Gradle 빌드 산출물
 .gradle/
 build/
 out/
+target/
 *.class
 *.jar
+*.war
+*.ear
 !**/gradle/wrapper/gradle-wrapper.jar
+hs_err_pid*
+replay_pid*
+
+# 로그와 임시 파일
+*.log
+logs/
+tmp/
+temp/
 
 # 운영체제와 편집기의 임시 파일
 .DS_Store
+._*
 Thumbs.db
+ehthumbs.db
 Desktop.ini
 *.swp
 *.swo
 *~
+*:Zone.Identifier

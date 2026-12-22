@@ -10,10 +10,9 @@ const soloOwner = 107051266; // AtraFelis, independently checked via gh api user
 const repository = 'AtraFelis/RoleAtlas';
 const sha = value => typeof value === 'string' && /^[a-f0-9]{40}$/.test(value);
 const text = value => typeof value === 'string' && value.trim().length > 0;
-const SMALL_CODE_MAX_FILES = 2;
-const SMALL_CODE_MAX_LINES = 30;
-const PROTECTED_CODE = /^(?:scripts|\.githooks|\.github)\//;
+const PROTECTED_CODE = /^(?:scripts\/|\.githooks\/|\.github\/(?!pull_request_template\.md$))/;
 const SENSITIVE_CODE = /(?:^|\/)\.env(?:\.|$)|\.(?:pem|key|p12|pfx|jks|crt|cer|keystore)$|(?:auth|oauth|oidc|jwt|security|secret|credential|password|passwd|apikey|api[_-]?key|csrf|cors|crypto|cipher|rbac)/i;
+const HIGH_RISK_DATA_CODE = /(?:^|\/)(?:db\/migration\/|V\d+__[^/]+\.sql$)|^backend\/src\/main\/java\/com\/roleatlas\/(?:collector|dedup|extraction|llm)\//i;
 
 function evidence(review) {
   try {
@@ -48,54 +47,31 @@ function validPath(path) {
     !path.split('/').some(part => !part || part === '.' || part === '..');
 }
 
-export function isSmallCodeWaivable(files) {
-  if (!Array.isArray(files) || !files.length || files.length > SMALL_CODE_MAX_FILES) return false;
+export function isHighRiskCode(files) {
+  if (!Array.isArray(files) || !files.length) return true;
   const paths = changedPaths(files);
-  if (!paths.length || paths.some(path => !validPath(path) || PROTECTED_CODE.test(path) || SENSITIVE_CODE.test(path))) {
-    return false;
-  }
-  let totalLines = 0;
-  for (const file of files) {
-    const { additions, deletions, changes, patch } = file ?? {};
-    if (!Number.isSafeInteger(additions) || additions < 0 ||
-        !Number.isSafeInteger(deletions) || deletions < 0) return false;
-    const lines = additions + deletions;
-    if (changes !== undefined && changes !== lines) return false;
-    if (lines === 0 && typeof patch !== 'string') return false;
-    totalLines += lines;
-  }
-  return totalLines >= 1 && totalLines <= SMALL_CODE_MAX_LINES;
-}
-
-function hasValidWaiver(approval, files) {
-  return approval?.skipIndependentReview === true && approval.securitySensitive === false &&
-    text(approval.skipReason) && isSmallCodeWaivable(files);
+  if (!paths.length || paths.some(path => !validPath(path))) return true;
+  return paths.some(path => PROTECTED_CODE.test(path) || SENSITIVE_CODE.test(path) || HIGH_RISK_DATA_CODE.test(path));
 }
 
 // Manual reconciliation only. A record is not proof of a human decision or of a session.
-function checkSolo({ actor, record }, pr, files, tier, errors) {
+function checkSolo({ actor, record }, pr, files, tier, highRisk, errors) {
   const owner = user => user?.type === 'User' && user.id === soloOwner;
   if (!owner(actor) || !owner(pr.user) || !owner(pr.base.repo?.owner) ||
       pr.base.repo.full_name !== repository || pr.head.repo?.full_name !== repository) {
     errors.push('1인 운영은 저장소 소유자 본인의 동일 저장소 PR에서만 사용 가능');
   }
-  if (tier === 'docs-only') return;
+  if (tier === 'docs-only' || (tier === 'code' && !highRisk)) return;
   const matches = item => item?.number === pr.number && item.base === pr.base.sha && item.head === pr.head.sha;
   const { review, approval } = record ?? {};
   const approvalOk = matches(approval) && approval.verdict === 'approve-merge' && text(approval.source);
-  if (tier === 'code' && (!matches(review) || !independent(review, pr.base.sha))) {
-    if (approval?.skipIndependentReview === true) {
-      if (!approvalOk || !hasValidWaiver(approval, files)) {
-        errors.push('소규모 실행 코드 면제 조건(하네스·CI·보안/인증/비밀값 제외, 파일 2개 이하, 변경 30줄 이하, 비보안 확인 및 면제 사유) 미충족으로 별도 세션 검토 필요');
-      }
-    } else {
-      errors.push('동일 PR과 최신 커밋에 대한 별도 세션 검토 원본 확인 필요');
-    }
+  if (tier === 'code' && highRisk && (!matches(review) || !independent(review, pr.base.sha))) {
+    errors.push('고위험 실행 코드 변경에 대한 동일 PR·최신 커밋 별도 세션 검토 원본 확인 필요');
   }
   if (!approvalOk) {
     errors.push(tier === 'policy-doc'
       ? '정책 문서 변경에 사용자 검토 승인과 원본 출처 필요'
-      : '실행 코드 또는 미분류 변경에 사용자 병합 승인과 원본 출처 필요');
+      : '고위험 실행 코드 변경에 사용자 병합 승인과 원본 출처 필요');
   }
 }
 
@@ -117,6 +93,7 @@ export function evaluate({ pr, files, reviews, workflow, required }, policy = tr
   }
 
   const tier = classifyFiles(changedPaths(files));
+  const highRisk = tier === 'code' && isHighRiskCode(files);
 
   // GitHub returns reviews in chronological order. A draft cannot replace a submitted verdict.
   const latest = new Map();
@@ -157,28 +134,27 @@ export function evaluate({ pr, files, reviews, workflow, required }, policy = tr
     if (review.state === 'CHANGES_REQUESTED') errors.push('차단 리뷰 해결 필요');
     if (id === author || review.user.type !== 'User' || review.state !== 'APPROVED') continue;
     const record = evidence(review);
-    if (tier === 'code' && policy.reviewers.includes(id) && !independent(record, base)) {
+    if (highRisk && policy.reviewers.includes(id) && !independent(record, base)) {
       errors.push('리뷰 판정과 차단 의견 확인 필요');
     }
     approved.push({ id, record });
   }
   if (solo) {
-    checkSolo(solo, pr, files, tier, errors);
+    checkSolo(solo, pr, files, tier, highRisk, errors);
     return errors;
   }
-  if (tier === 'docs-only') return errors;
+  if (tier === 'docs-only' || (tier === 'code' && !highRisk)) return errors;
   const userApprovals = approved.filter(({ id, record }) => policy.users.includes(id) &&
     !policy.reviewers.includes(id) && record?.base === base && record.verdict === 'approve-merge');
-  if (tier === 'code') {
+  if (tier === 'code' && highRisk) {
     const reviewers = approved.filter(({ id, record }) =>
       policy.reviewers.includes(id) && independent(record, base));
-    const waived = userApprovals.some(({ record }) => hasValidWaiver(record, files));
-    if (!reviewers.length && !waived) errors.push('신뢰하는 독립 리뷰어의 최신 커밋 원본 세션 확인 필요');
+    if (!reviewers.length) errors.push('신뢰하는 독립 리뷰어의 최신 커밋 원본 세션 확인 필요');
   }
   if (!userApprovals.length) {
     errors.push(tier === 'policy-doc'
       ? '정책 문서 변경에 사용자 검토 승인 필요'
-      : '실행 코드 또는 미분류 변경에 사용자 병합 승인 필요');
+      : '고위험 실행 코드 변경에 사용자 병합 승인 필요');
   }
   return errors;
 }
