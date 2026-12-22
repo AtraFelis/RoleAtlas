@@ -1,28 +1,24 @@
-# RoleAtlas 하네스 운영 목표
+# RoleAtlas 하네스 운영 기준
 
-2026-12-12 인터뷰에서 확정한 작업 기준에 2026-12-15 경량화, 2026-12-22 고위험 경로 한정 리뷰·단방향 문서 동결 결정을 반영한 기준이다. [이전 하네스](exec-plans/completed/project-harness.md)를 바탕으로 사용자와 모든 AI 에이전트가 세션이 바뀌어도 같은 승인 기준과 검증 절차를 적용한다. [초기 제품 기획](../intent.md)은 동결(Frozen) 기록으로 보존한다.
+2026-12-22 단순화 기준이다. 1인 개발과 최신 에이전트 모델 환경에 맞춰 다단계 승인·수동 JSON 대조(`check-review.mjs`), 구버전 3등급 분류기(`change-scope.mjs`), 복잡한 훅 실행기(`hooks.mjs`/`run-hook.mjs`)를 제거하고 **3층 구조**로 운영한다.
 
-## 지켜야 할 결정
+## 3층 구조
 
-1. 변경은 [변경 범위 분류기](../scripts/change-scope.mjs) 기준으로 **일반 문서(`docs-only`)**, **정책·하네스 문서(`policy-doc`)**, **실행 코드(`code`)** 3단계로 나눈다. 여러 등급이 섞이거나 분류되지 않은 경로는 가장 엄격한 등급을 적용한다.
-2. **고위험 실행 코드**는 다음 경로를 포함하는 `code` 변경으로 정의한다:
-   - 하네스 실행 코드·훅·CI·판정기(`scripts/`, `.githooks/`, `.github/` — 단 `pull_request_template.md`는 `policy-doc`)
-   - 보안·인증·비밀값 경로(`.env*`, 인증서·키, `auth`/`oauth`/`jwt`/`security`/`secret` 등)
-   - Flyway DB 마이그레이션(`db/migration/`, `V*__*.sql`) 및 핵심 수집·중복 판정·LLM 추출 로직(`backend/src/main/java/com/roleatlas/{collector,dedup,extraction,llm}/`)
-   - 고위험 실행 코드 변경은 필수 CI 통과, GitHub 스레드의 `chatgpt-codex-connector` 리뷰 확인·반영, 별도 세션 교차 모델 독립 리뷰, 사용자 병합 승인을 모두 거친다. 하네스 실행 코드·훅·CI·판정기 변경은 착수 전 사용자 승인도 함께 받는다.
-3. **일반 실행 코드**(위 고위험 경로를 제외한 제품 코드·테스트·설정 등)는 전면 독립 리뷰와 소규모 면제 절차 없이 **테스트·필수 CI 통과 및 차단 리뷰 없음** 확인 후 병합한다.
-4. **정책·하네스 문서**(`AGENTS.md`, `docs/harness.md`, `docs/QUALITY.md`, 양식, 스킬, PR 양식)는 별도 세션 독립 리뷰 없이 **사용자 검토(승인) 1단계**와 PR·필수 CI 통과 후 병합한다.
-5. **일반 문서**(기획·명세·설계·결정·실행 계획 등)는 독립 리뷰와 별도 사용자 승인 없이 PR·필수 CI 통과 후 병합한다.
-6. 고위험 실행 코드의 독립 리뷰는 **구현과 분리된 새 세션**에서 진행한다. 사용할 수 있는 다른 모델을 우선하며, 대체 모델을 쓸 수 없으면 이유를 남기고 같은 모델의 새 세션을 연다. 외부 전송과 비용에는 [기존 승인 기준](../AGENTS.md#권한)을 적용한다.
+1. **[AGENTS.md](../AGENTS.md) · `backend/AGENTS.md`**: 권위 우선순위, 동결 문서 보존, Context7 확인, 아키텍처·테스트 핵심 원칙.
+2. **결정론적 자동 검사**: [check-docs.mjs](../scripts/check-docs.mjs)(문서 링크·앵커·스킬 연결)와 [harness.yml](../.github/workflows/harness.yml)(문서·하네스·Gradle Testcontainers CI), 단순 셸 로컬 훅([.githooks/](../.githooks/)).
+3. **[REVIEW.md](../REVIEW.md) + [pr-review-lite](../.github/workflows/pr-review-lite.yml)**: PR마다 위험 점수·라벨(`risk:low/medium/high`)을 달고, CI 통과 시 저·중 위험 PR을 자동 머지한다.
 
-### 1인 개발
+## 위험 점수와 자동 머지 경계
 
-사용자가 GitHub 계정 하나로 작업하는 방식을 승인했다. 모든 변경은 PR과 최신 필수 CI를 통과해야 하며, 고위험 실행 코드의 독립성과 사용자 승인은 [수동 대조 절차](QUALITY.md#1인-개발의-수동-대조)에 따라 원본으로 확인한다.
+세부 규칙은 [review.py](../.github/pr-review-lite/review.py)와 [REVIEW.md](../REVIEW.md)에 있다.
 
-## 성공 기준
+| 등급 | 점수 | 대상 예시 | CI 통과 시 동작 |
+| --- | --- | --- | --- |
+| `risk:low` (🟢) | 0–24 | 일반 문서, 정책 문서(`AGENTS.md`, `docs/harness.md`, 스킬, PR 양식), 테스트, 스타일 | Actions 자동 머지 |
+| `risk:medium` (🟠) | 25–69 | 일반 백엔드(`backend/` 비핵심)·프런트·설정 코드 (`docker-compose.yml`, `.gitignore`, `.env.example` 등) | Actions 자동 머지 |
+| `risk:high` (🔴) | 70–100 | `scripts/`, `.githooks/`, `.github/`(PR 양식 제외), 보안·인증·비밀값(`.env*`·키), `backend/src/main/resources/db/migration/`, `backend/src/main/java/com/roleatlas/{collector,dedup,extraction,llm}/` | 라벨·보류 표만 남김 (직접 병합) |
 
-- 일반 문서와 일반 실행 코드 변경은 불필요한 중간 승인·재리뷰 대기 없이 로컬 검사와 CI 통과만으로 빠르게 병합된다.
-- 고위험 실행 코드 변경은 CI·`chatgpt-codex-connector`·독립 리뷰·사용자 승인이 빠짐없이 작동한다.
-- 다음 세션은 [활성 실행 계획](exec-plans/active/mvp-implementation.md)을 통해 현재 Phase, 마지막 검증과 남은 작업을 바로 알 수 있다.
+- `PR_REVIEW_OPENAI_API_KEY`는 등록하지 않아 PR 내용을 외부 API로 보내지 않는다.
+- `GITHUB_TOKEN` 자동 머지는 브랜치 보호가 승인 리뷰를 요구하면 차단되며, 머지 커밋은 기본 브랜치의 `push` 워크플로를 새로 트리거하지 않는다.
 
-[검증 설계](design-docs/harness.md) · [실행 계획 목록](exec-plans/README.md)
+[하네스 설계](design-docs/harness.md) · [REVIEW.md](../REVIEW.md)

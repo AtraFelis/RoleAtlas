@@ -1,5 +1,8 @@
 name: RoleAtlas
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
 permissions:
   contents: read
 
@@ -18,3 +21,26 @@ jobs:
           node-version: 24
       - run: node scripts/check-docs.mjs
       - run: node --test scripts/*.test.mjs
+      - run: python3 -B -I scripts/test_review_score.py
+
+  backend:
+    name: Backend verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+          cache-dependency-path: |
+            backend/build.gradle
+            backend/settings.gradle
+            backend/gradle/wrapper/gradle-wrapper.properties
+      - name: Run Gradle tests (including Testcontainers PostgreSQL)
+        working-directory: backend
+        run: ./gradlew test --no-daemon
