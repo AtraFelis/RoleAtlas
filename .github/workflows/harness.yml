@@ -1,5 +1,8 @@
 name: RoleAtlas
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
 permissions:
   contents: read
 
@@ -18,6 +21,7 @@ jobs:
           node-version: 24
       - run: node scripts/check-docs.mjs
       - run: node --test scripts/*.test.mjs
+      - run: python3 -B -I scripts/test_review_score.py
 
   backend:
     name: Backend verification

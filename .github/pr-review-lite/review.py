@@ -116,8 +116,8 @@ def score(files):
         "backend/src/main/java/com/roleatlas/extraction/",
         "backend/src/main/java/com/roleatlas/llm/",
     )
-    env_secret = re.compile(r"(?:^|/)\.env(?:\..+)?$")
-    env_example = re.compile(r"(?:^|/)\.env(?:\.[^/]+)?\.(?:example|template)$")
+    env_secret = re.compile(r"(?:^|/)\.env(?:rc)?(?:\..+)?$")
+    env_example = re.compile(r"(?:^|/)\.env(?:rc)?(?:\.[^/]+)?\.(?:example|template)$")
     cert_or_key = (".pem", ".key", ".p12", ".pfx", ".jks", ".keystore")
 
     def unsafe_path(path):
