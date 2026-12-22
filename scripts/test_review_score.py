@@ -358,6 +358,76 @@ class ReviewScoreTest(unittest.TestCase):
         self.assertEqual(high_act["gemini_models"], ["gemini-4-neon"])
         self.assertFalse(high_act["merged"])
 
+    def test_nonblocking_comments_move_to_summary_body_for_auto_merge(self):
+        base_assessments = {
+            "intent": {"grade": "green", "reason_ko": "양호", "reason_en": "OK"},
+            "architecture": {"grade": "green", "reason_ko": "양호", "reason_en": "OK"},
+            "tests": {"grade": "green", "reason_ko": "양호", "reason_en": "OK"},
+        }
+        nonblocking_review = {
+            "intent": "OK",
+            "architecture": "OK",
+            "assessments": base_assessments,
+            "comments": [
+                {
+                    "path": "backend/src/main/java/com/roleatlas/api/RoleController.java",
+                    "line": 1,
+                    "severity": "suggestion",
+                    "body": "공통 헬퍼 추출 제안",
+                },
+                {
+                    "path": "backend/src/main/java/com/roleatlas/api/RoleController.java",
+                    "line": 2,
+                    "severity": "minor",
+                    "body": "사소한 중복 정리 제안",
+                },
+            ],
+        }
+        blocking_review = {
+            "intent": "OK",
+            "architecture": "OK",
+            "assessments": base_assessments,
+            "comments": [{
+                "path": "backend/src/main/java/com/roleatlas/api/RoleController.java",
+                "line": 1,
+                "severity": "blocking",
+                "body": "[R-06] 경계 위반",
+            }],
+        }
+        minor_high_review = {
+            "intent": "OK",
+            "architecture": "OK",
+            "assessments": base_assessments,
+            "comments": [{
+                "path": "backend/src/main/java/com/roleatlas/collector/service/AtsCollectorService.java",
+                "line": 1,
+                "severity": "minor",
+                "body": "고위험 PR 사소한 제안",
+            }],
+        }
+        med_files = [changed("backend/src/main/java/com/roleatlas/api/RoleController.java")]
+        high_files = [changed("backend/src/main/java/com/roleatlas/collector/service/AtsCollectorService.java")]
+
+        # Auto-mergeable risk:medium puts non-blocking notes in body with zero inline threads
+        med_act = self._run_github_review(med_files, env={"PR_REVIEW_GEMINI_API_KEY": "k"}, gemini_result=nonblocking_review)
+        self.assertTrue(med_act["merged"])
+        self.assertEqual(med_act["posted_reviews"][0]["comments"], [])
+        med_body = med_act["posted_reviews"][0]["body"]
+        self.assertIn("RoleController.java:1", med_body)
+        self.assertIn("RoleController.java:2", med_body)
+        self.assertIn("공통 헬퍼 추출 제안", med_body)
+        self.assertIn("사소한 중복 정리 제안", med_body)
+
+        # Blocking finding stays as inline review thread
+        block_act = self._run_github_review(med_files, env={"PR_REVIEW_GEMINI_API_KEY": "k"}, gemini_result=blocking_review)
+        self.assertFalse(block_act["merged"])
+        self.assertEqual(len(block_act["posted_reviews"][0]["comments"]), 1)
+
+        # risk:high keeps minor notes as inline review threads
+        high_act = self._run_github_review(high_files, env={"PR_REVIEW_GEMINI_API_KEY": "k"}, gemini_result=minor_high_review)
+        self.assertFalse(high_act["merged"])
+        self.assertEqual(len(high_act["posted_reviews"][0]["comments"]), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -462,7 +462,7 @@ def review_summary(risk, review, ci, *, awaiting_review=False):
     return overall, f"{SIGNALS[overall]} · {points} · {ko} / {en}", rows
 
 
-def review_md(risk, review, source, ci="unknown", *, awaiting_review=False):
+def review_md(risk, review, source, ci="unknown", *, awaiting_review=False, inline_in_body=False):
     _, headline, rows = review_summary(risk, review, ci, awaiting_review=awaiting_review)
     lines = [f"**{headline}**", "", "| 항목 / Item | 신호 / Signal | 이유 / Why |", "| --- | --- | --- |"]
     lines += [f"| {label} | {signal} | {safe_md(ko)}<br>{safe_md(en)} |" for label, signal, ko, en in rows]
@@ -470,6 +470,13 @@ def review_md(risk, review, source, ci="unknown", *, awaiting_review=False):
         lines += ["", "<details>", "<summary>의도·아키텍처 / Details</summary>", "",
                   f"**의도 / Intent** · {safe_md(review['intent'])}", "",
                   f"**아키텍처 / Architecture** · {safe_md(review['architecture'])}", "", "</details>"]
+        if inline_in_body and review.get("comments"):
+            lines += ["", "<details>", "<summary>비차단 코멘트 / Non-blocking notes</summary>", ""]
+            for comment in review["comments"]:
+                lines.append(
+                    f"- {safe_md(comment['path'])}:{comment['line']} · **{inline_label(comment)}** · {safe_md(comment['body'])}"
+                )
+            lines += ["", "</details>"]
         for reason in review.get("unanchored_blockers", []):
             lines += ["", f"**🔴 막음 / Blocking** · {safe_md(reason)}"]
     lines += ["", source]
@@ -690,7 +697,9 @@ def github_review(repo, number, expected_head, *, post, merge_if_ready=False, wa
             source = f"Gemini 리뷰 미완료 ({reason}) / Gemini review unavailable"
             awaiting_review = True
     ci = ci_status(repo, expected_head)
-    body = review_md(risk, review, source, ci, awaiting_review=awaiting_review)
+    overall, _, _ = review_summary(risk, review, ci, awaiting_review=awaiting_review)
+    inline_in_body = bool(merge_if_ready and overall != "red" and not awaiting_review and ci != "failed")
+    body = review_md(risk, review, source, ci, awaiting_review=awaiting_review, inline_in_body=inline_in_body)
     print(f"PR #{number} · {risk['score']}/100 · {risk['grade']} · {source}")
     if not post:
         print(body)
@@ -710,7 +719,7 @@ def github_review(repo, number, expected_head, *, post, merge_if_ready=False, wa
     if has_review or marker in posted:
         print("Review already posted for this diff.")
     else:
-        comments = [
+        comments = [] if inline_in_body else [
             {"path": comment["path"], "line": comment["line"], "side": "RIGHT",
              "body": f"**{inline_label(comment)}** · {safe_md(comment['body'])}"}
             for comment in (review or {}).get("comments", [])
@@ -721,7 +730,6 @@ def github_review(repo, number, expected_head, *, post, merge_if_ready=False, wa
         })
         review_id = created.get("id") if isinstance(created, dict) else None
     if merge_if_ready:
-        overall, _, _ = review_summary(risk, review, ci, awaiting_review=awaiting_review)
         if overall == "red" or awaiting_review or ci == "failed":
             print("Merge held by the CI and risk gate.")
             return
@@ -731,7 +739,8 @@ def github_review(repo, number, expected_head, *, post, merge_if_ready=False, wa
             time.sleep(30)
             ci = ci_status(repo, expected_head)
         if review_id and ci != initial_ci:
-            updated = review_md(risk, review, source, ci, awaiting_review=awaiting_review)
+            updated = review_md(risk, review, source, ci, awaiting_review=awaiting_review,
+                                inline_in_body=inline_in_body)
             try:
                 gh(f"{endpoint}/reviews/{review_id}", method="PUT", data={"body": marker + "\n" + updated})
             except (subprocess.CalledProcessError, ValueError, KeyError, TypeError):
