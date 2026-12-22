@@ -1,5 +1,8 @@
-"""Regression tests for RoleAtlas risk-scoring rules in .github/pr-review-lite/review.py."""
+"""Regression tests for RoleAtlas risk-scoring and Gemini review gate in .github/pr-review-lite/review.py."""
 from importlib.util import module_from_spec, spec_from_file_location
+import io
+import json
+import os
 from pathlib import Path
 import unittest
 from unittest.mock import patch
@@ -127,6 +130,233 @@ class ReviewScoreTest(unittest.TestCase):
             self.assertEqual(review.ci_status("o/r", "sha"), "failed")
         with patch.object(review, "gh", side_effect=mock_gh(both_ok)):
             self.assertEqual(review.ci_status("o/r", "sha"), "passed")
+
+    def test_model_routing_and_allowlist(self):
+        self.assertIsNone(review.select_model("low"))
+        self.assertIsNone(review.select_model("low", "gpt-5.3-codex"))
+        self.assertEqual(review.select_model("medium"), "gemini-helium")
+        self.assertEqual(review.select_model("high"), "gemini-4-neon")
+        self.assertEqual(review.select_model("medium", "gemini-4-neon"), "gemini-4-neon")
+        self.assertEqual(review.select_model("high", "gemini-helium"), "gemini-helium")
+        for bad in ("gpt-5.3-codex", "gemini-2.5-pro", "gemini-4-carbon", "gemini-4-hydrogen", "gemini-neon"):
+            with self.assertRaises(ValueError):
+                review.select_model("medium", bad)
+            with self.assertRaises(ValueError):
+                review.select_model("high", bad)
+
+    def test_secret_patches_are_redacted_from_model_context(self):
+        secret_files = [
+            changed(".env"),
+            changed(".env.production"),
+            changed(".envrc"),
+            changed("subdir/.envrc.local"),
+            changed("certs/server.pem"),
+            changed("config/private.key"),
+            changed("store.p12"),
+            changed("cert.pfx"),
+            changed("trust.jks"),
+            changed("app.keystore"),
+            changed("docs/moved.txt", prev=".env.local"),
+        ]
+        for item in secret_files:
+            item["patch"] = "@@ -1,1 +1,1 @@\n-OLD\n+SUPER_SECRET_TOKEN_VALUE"
+        safe_files = [
+            changed(".env.example"),
+            changed(".envrc.example"),
+            changed(".env.template"),
+            changed("backend/src/main/java/com/roleatlas/api/RoleController.java"),
+        ]
+        pr = {"title": "t", "body": "b", "files": secret_files + safe_files}
+        context_str, sanitized = review.build_model_context(pr, "rules")
+        self.assertNotIn("SUPER_SECRET_TOKEN_VALUE", context_str)
+        parsed = json.loads(context_str)
+        by_path = {entry["path"]: entry for entry in parsed["files"]}
+        for item in secret_files:
+            self.assertEqual(by_path[item["filename"]]["patch"], review.SECRET_REDACTED_PATCH)
+            self.assertTrue(by_path[item["filename"]].get("redacted"))
+        for item in safe_files:
+            self.assertNotIn("redacted", by_path[item["filename"]])
+            self.assertIn("+a0", by_path[item["filename"]]["patch"])
+        self.assertEqual(len(sanitized), len(secret_files) + len(safe_files))
+
+    def test_gemini_rest_request_and_thought_filtering(self):
+        pr = {
+            "title": "Add role API",
+            "body": "Implements endpoint",
+            "files": [changed("backend/src/main/java/com/roleatlas/api/RoleController.java")],
+        }
+        review_obj = {
+            "intent": "명확함",
+            "architecture": "적절함",
+            "assessments": {
+                "intent": {"grade": "green", "reason_ko": "일치", "reason_en": "Matches"},
+                "architecture": {"grade": "green", "reason_ko": "경계 준수", "reason_en": "Fits"},
+                "tests": {"grade": "green", "reason_ko": "충분", "reason_en": "Covered"},
+            },
+            "comments": [],
+        }
+        captured = {}
+
+        class FakeResponse(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        def fake_urlopen(req, timeout=0):
+            captured["url"] = req.full_url
+            captured["headers"] = {k.lower(): v for k, v in req.header_items()}
+            captured["body"] = json.loads(req.data.decode())
+            body = json.dumps({
+                "candidates": [{
+                    "finishReason": "STOP",
+                    "content": {
+                        "parts": [
+                            {"text": "internal thinking...", "thought": True},
+                            {"text": json.dumps(review_obj, ensure_ascii=False)},
+                        ],
+                    },
+                }],
+            }).encode()
+            return FakeResponse(body)
+
+        with patch.object(review, "urlopen", side_effect=fake_urlopen):
+            result = review.gemini(pr, "test-api-key", "gemini-helium", "Korean", "# REVIEW")
+
+        self.assertEqual(
+            captured["url"],
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:generateContent",
+        )
+        self.assertEqual(captured["headers"]["x-goog-api-key"], "test-api-key")
+        self.assertNotIn("authorization", captured["headers"])
+        gen_cfg = captured["body"]["generationConfig"]
+        self.assertEqual(gen_cfg["responseMimeType"], "application/json")
+        self.assertEqual(gen_cfg["responseJsonSchema"], review.REVIEW_SCHEMA)
+        self.assertEqual(gen_cfg["maxOutputTokens"], 8192)
+        self.assertEqual(result["intent"], "명확함")
+
+    def _run_github_review(self, files, *, env, gemini_result=None, gemini_side_effect=None):
+        pr_obj = {
+            "number": 42,
+            "title": "Test PR",
+            "body": "Body",
+            "state": "open",
+            "draft": False,
+            "changed_files": len(files),
+            "base": {"ref": "main", "sha": "base111"},
+            "head": {"ref": "feat/test", "sha": "head222"},
+            "labels": [],
+        }
+        actions = {"merged": False, "posted_reviews": [], "gemini_models": []}
+
+        def fake_gh(endpoint, *, paginate=False, method="GET", data=None):
+            if endpoint.endswith("/pulls/42") and method == "GET":
+                return dict(pr_obj)
+            if "/files?" in endpoint:
+                return files
+            if "/reviews?" in endpoint and method == "GET":
+                return []
+            if "/reviews" in endpoint and method == "POST":
+                actions["posted_reviews"].append(data)
+                return {"id": 9001}
+            if "/labels" in endpoint:
+                return []
+            if "/contents/REVIEW.md" in endpoint:
+                import base64
+                return {"content": base64.b64encode(b"# REVIEW").decode()}
+            if "/check-runs?" in endpoint:
+                return [
+                    {"name": "RoleAtlas verification", "status": "completed", "conclusion": "success"},
+                    {"name": "Backend verification", "status": "completed", "conclusion": "success"},
+                ]
+            if endpoint.endswith("/status"):
+                return {"state": "success", "total_count": 0}
+            if endpoint.endswith("/merge") and method == "PUT":
+                actions["merged"] = True
+                return {"merged": True}
+            raise AssertionError(f"Unexpected gh call: {method} {endpoint}")
+
+        def fake_gemini(pr, key, model, language, rules=None):
+            actions["gemini_models"].append(model)
+            if gemini_side_effect is not None:
+                raise gemini_side_effect
+            return gemini_result
+
+        clean_env = {k: v for k, v in os.environ.items() if not k.startswith("PR_REVIEW_")}
+        clean_env.update(env)
+        with patch.dict(os.environ, clean_env, clear=True), \
+             patch.object(review, "gh", side_effect=fake_gh), \
+             patch.object(review, "gemini", side_effect=fake_gemini):
+            review.github_review("AtraFelis/RoleAtlas", 42, "head222", post=True, merge_if_ready=True, wait_ci=0)
+        return actions
+
+    def test_github_review_routing_and_blocking_gate(self):
+        clean_review = {
+            "intent": "OK",
+            "architecture": "OK",
+            "assessments": {
+                "intent": {"grade": "green", "reason_ko": "양호", "reason_en": "OK"},
+                "architecture": {"grade": "green", "reason_ko": "양호", "reason_en": "OK"},
+                "tests": {"grade": "green", "reason_ko": "양호", "reason_en": "OK"},
+            },
+            "comments": [],
+        }
+        blocking_review = {
+            **clean_review,
+            "comments": [{
+                "path": "backend/src/main/java/com/roleatlas/api/RoleController.java",
+                "line": 1,
+                "severity": "blocking",
+                "body": "[R-06] 경계 위반",
+            }],
+        }
+        low_files = [changed("README.md")]
+        med_files = [changed("backend/src/main/java/com/roleatlas/api/RoleController.java")]
+        high_files = [changed("backend/src/main/java/com/roleatlas/collector/service/AtsCollectorService.java")]
+
+        # risk:low skips Gemini completely and auto-merges when CI passes
+        low_act = self._run_github_review(low_files, env={"PR_REVIEW_GEMINI_API_KEY": "k"}, gemini_result=clean_review)
+        self.assertEqual(low_act["gemini_models"], [])
+        self.assertTrue(low_act["merged"])
+
+        # risk:medium uses gemini-helium and auto-merges on clean review + CI pass
+        med_ok = self._run_github_review(med_files, env={"PR_REVIEW_GEMINI_API_KEY": "k"}, gemini_result=clean_review)
+        self.assertEqual(med_ok["gemini_models"], ["gemini-helium"])
+        self.assertTrue(med_ok["merged"])
+
+        # risk:medium holds merge on blocking finding
+        med_block = self._run_github_review(med_files, env={"PR_REVIEW_GEMINI_API_KEY": "k"}, gemini_result=blocking_review)
+        self.assertEqual(med_block["gemini_models"], ["gemini-helium"])
+        self.assertFalse(med_block["merged"])
+
+        # risk:medium fails closed on missing API key
+        med_nokey = self._run_github_review(med_files, env={}, gemini_result=clean_review)
+        self.assertEqual(med_nokey["gemini_models"], [])
+        self.assertFalse(med_nokey["merged"])
+
+        # risk:medium fails closed on disallowed PR_REVIEW_MODEL
+        med_badmodel = self._run_github_review(
+            med_files,
+            env={"PR_REVIEW_GEMINI_API_KEY": "k", "PR_REVIEW_MODEL": "gpt-5.3-codex"},
+            gemini_result=clean_review,
+        )
+        self.assertEqual(med_badmodel["gemini_models"], [])
+        self.assertFalse(med_badmodel["merged"])
+
+        # risk:medium fails closed on Gemini API error
+        med_err = self._run_github_review(
+            med_files,
+            env={"PR_REVIEW_GEMINI_API_KEY": "k"},
+            gemini_side_effect=TimeoutError("timeout"),
+        )
+        self.assertEqual(med_err["gemini_models"], ["gemini-helium"])
+        self.assertFalse(med_err["merged"])
+
+        # risk:high uses gemini-4-neon and NEVER auto-merges even on clean review
+        high_act = self._run_github_review(high_files, env={"PR_REVIEW_GEMINI_API_KEY": "k"}, gemini_result=clean_review)
+        self.assertEqual(high_act["gemini_models"], ["gemini-4-neon"])
+        self.assertFalse(high_act["merged"])
 
 
 if __name__ == "__main__":

@@ -52,6 +52,8 @@ cd backend && ./gradlew test --no-daemon
 - 문서·스킬 변경 시 `node scripts/check-docs.mjs`를 실행하고, 하네스 스크립트 변경 시 `node --test scripts/*.test.mjs`도 실행한다.
 - 통계 변경 시 중복 처리, 분모와 근거 건수를 대조한다. 기존 테스트로 놓치는 위험은 재현 사례로 추가한다.
 - 실제로 검증한 결과와 실행하지 못한 사항을 구분해 보고한다.
-- **PR 자동 머지 게이트 (`pr-review-lite`)**:
-  - **저·중 위험 (`risk:low` / `risk:medium`, 0–69점)**: 일반 문서, 정책 문서, 테스트, 일반 백엔드·프런트·설정 코드는 필수 CI(문서·하네스·Gradle 테스트) 통과 시 Actions가 자동 머지한다.
-  - **고위험 (`risk:high`, 70–100점)**: 하네스(`scripts/`, `.githooks/`, `.github/`[PR 양식 제외]), 보안·비밀값, DB 마이그레이션(`db/migration/`), 핵심 백엔드 도메인(`collector/`, `dedup/`, `extraction/`, `llm/`)은 라벨과 보류 표만 남기고 사용자가 직접 확인 후 병합한다.
+- **PR 자동 머지 게이트 (`pr-review-lite` + 공식 Gemini API)**:
+  - **저위험 (`risk:low`, 0–24점)**: Gemini 리뷰 생략 → 필수 CI(문서·하네스·Gradle 테스트) 통과 시 Actions 자동 머지.
+  - **중위험 (`risk:medium`, 25–69점)**: `gemini-helium`으로 `REVIEW.md` + 비밀값 제외 PR diff 동기 리뷰 → `blocking` 0건 & `overall != "red"` & 필수 CI 통과 시 Actions 자동 머지(API 키 누락·호출 실패·허용 외 모델 시 보류).
+  - **고위험 (`risk:high`, 70–100점)**: 하네스(`scripts/`, `.githooks/`, `.github/`[PR 양식 제외]), 보안·비밀값, DB 마이그레이션(`db/migration/`), 핵심 백엔드 도메인(`collector/`, `dedup/`, `extraction/`, `llm/`)은 `gemini-4-neon` 동기 리뷰 후 라벨·보류 표만 남기고 사용자가 직접 병합.
+  - **연속 실행 흐름 (`herdr` 오케스트레이터)**: `구현 → PR → (Actions CI + Gemini 동기 리뷰) → 자동 머지 → 다음 작업`으로 이어가며, `risk:high` 또는 `blocking` 지적 시에만 중단하고 사용자 개입을 요청한다.
