@@ -1,7 +1,11 @@
 package com.roleatlas.collector.service;
 
+import com.roleatlas.aggregation.service.AggregationService;
 import com.roleatlas.collector.config.BatchProperties;
 import com.roleatlas.common.BatchTriggerType;
+import com.roleatlas.extraction.config.ActiveLlmDescriptor;
+import com.roleatlas.extraction.service.ExtractionRunResult;
+import com.roleatlas.extraction.service.LlmExtractionOrchestrator;
 import com.roleatlas.posting.domain.BatchRun;
 import com.roleatlas.posting.repository.BatchRunRepository;
 import org.slf4j.Logger;
@@ -16,6 +20,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Clock;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 
 @Service
 public class BatchOrchestrator {
@@ -26,6 +31,9 @@ public class BatchOrchestrator {
     private final BatchProperties batchProperties;
     private final BatchRunRepository batchRunRepository;
     private final AtsCollectorService atsCollectorService;
+    private final LlmExtractionOrchestrator llmExtractionOrchestrator;
+    private final AggregationService aggregationService;
+    private final ActiveLlmDescriptor activeLlmDescriptor;
     private final Clock clock;
 
     public BatchOrchestrator(
@@ -33,12 +41,18 @@ public class BatchOrchestrator {
             BatchProperties batchProperties,
             BatchRunRepository batchRunRepository,
             AtsCollectorService atsCollectorService,
+            LlmExtractionOrchestrator llmExtractionOrchestrator,
+            AggregationService aggregationService,
+            ActiveLlmDescriptor activeLlmDescriptor,
             Clock clock
     ) {
         this.dataSource = dataSource;
         this.batchProperties = batchProperties;
         this.batchRunRepository = batchRunRepository;
         this.atsCollectorService = atsCollectorService;
+        this.llmExtractionOrchestrator = llmExtractionOrchestrator;
+        this.aggregationService = aggregationService;
+        this.activeLlmDescriptor = activeLlmDescriptor;
         this.clock = clock;
     }
 
@@ -57,26 +71,78 @@ public class BatchOrchestrator {
             }
 
             try {
-                BatchRun run = batchRunRepository.save(new BatchRun(triggerType, clock.instant()));
+                BatchRun run = new BatchRun(triggerType, clock.instant());
+                if (activeLlmDescriptor.enabled()) {
+                    run.assignLlmInfo(activeLlmDescriptor.provider(), activeLlmDescriptor.modelName());
+                }
+                run = batchRunRepository.save(run);
+                int fetchedCount = 0;
+                AtomicInteger extractedCounter = new AtomicInteger(0);
+
                 try {
-                    CollectionRunResult result = atsCollectorService.collectAllEnabledBoards();
-                    run.markCompleted(result.koreaStored(), 0, clock.instant());
-                    run = batchRunRepository.save(run);
-                    log.info(
-                            "Batch run {} completed: boards={}/{}, koreaStored={}, created={}, merged={}, updated={}, closed={}",
-                            run.getId(),
-                            result.totalBoardsProcessed(),
-                            result.totalBoardsProcessed() + result.failedBoards(),
-                            result.koreaStored(),
-                            result.createdCount(),
-                            result.mergedCount(),
-                            result.updatedCount(),
-                            result.closedCount()
-                    );
+                    CollectionRunResult collectionResult = atsCollectorService.collectAllEnabledBoards();
+                    fetchedCount = collectionResult.koreaStored();
+
+                    ExtractionRunResult extractionResult = llmExtractionOrchestrator
+                            .extractPendingPostings(collectionResult.inMemoryMaskedBodiesByPostingId(), extractedCounter);
+                    int extractedCount = extractionResult.extractedCount();
+
+                    // Always recompute snapshots so partially extracted postings before a 429 pause are reflected safely.
+                    aggregationService.recomputeSnapshots(clock.instant());
+
+                    if (extractionResult.pausedByRateLimit()) {
+                        run.markPausedRateLimit(
+                                fetchedCount,
+                                extractedCount,
+                                extractionResult.pausedReason(),
+                                clock.instant()
+                        );
+                        run = batchRunRepository.save(run);
+                        log.warn(
+                                "Batch run {} paused due to rate limit: fetched={}, extracted={}, schemaFailed={}, reason={}",
+                                run.getId(),
+                                fetchedCount,
+                                extractedCount,
+                                extractionResult.schemaFailedCount(),
+                                extractionResult.pausedReason()
+                        );
+                    } else {
+                        run.markCompleted(fetchedCount, extractedCount, clock.instant());
+                        run = batchRunRepository.save(run);
+                        log.info(
+                                "Batch run {} completed: boards={}/{}, koreaStored={}, created={}, merged={}, updated={}, closed={}, extracted={}, schemaFailed={}",
+                                run.getId(),
+                                collectionResult.totalBoardsProcessed(),
+                                collectionResult.totalBoardsProcessed() + collectionResult.failedBoards(),
+                                fetchedCount,
+                                collectionResult.createdCount(),
+                                collectionResult.mergedCount(),
+                                collectionResult.updatedCount(),
+                                collectionResult.closedCount(),
+                                extractedCount,
+                                extractionResult.schemaFailedCount()
+                        );
+                    }
                     return Optional.of(run);
                 } catch (Exception ex) {
-                    run.markFailed(0, sanitizeFailureReason(ex), clock.instant());
-                    batchRunRepository.save(run);
+                    int committedExtracted = extractedCounter.get();
+                    if (committedExtracted > 0) {
+                        try {
+                            aggregationService.recomputeSnapshots(clock.instant());
+                        } catch (Exception aggEx) {
+                            ex.addSuppressed(aggEx);
+                            log.error("Failed to recompute snapshots after batch error on run {}: {}",
+                                    run.getId(), aggEx.getMessage(), aggEx);
+                        }
+                    }
+                    run.markFailed(fetchedCount, committedExtracted, sanitizeFailureReason(ex), clock.instant());
+                    try {
+                        batchRunRepository.save(run);
+                    } catch (Exception saveEx) {
+                        ex.addSuppressed(saveEx);
+                        log.error("Failed to persist FAILED status for batch run {}: {}",
+                                run.getId(), saveEx.getMessage(), saveEx);
+                    }
                     log.error("Batch run {} failed: {}", run.getId(), ex.getMessage(), ex);
                     throw ex;
                 }

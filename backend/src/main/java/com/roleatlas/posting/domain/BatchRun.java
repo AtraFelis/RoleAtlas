@@ -61,6 +61,11 @@ public class BatchRun {
         this.startedAt = startedAt;
     }
 
+    public void assignLlmInfo(String llmProvider, String llmModel) {
+        this.llmProvider = llmProvider;
+        this.llmModel = llmModel;
+    }
+
     public void markCompleted(int fetchedCount, int extractedCount, Instant finishedAt) {
         this.fetchedCount = fetchedCount;
         this.extractedCount = extractedCount;
@@ -68,8 +73,21 @@ public class BatchRun {
         this.finishedAt = finishedAt;
     }
 
-    public void markFailed(int fetchedCount, String reason, Instant finishedAt) {
+    public void markPausedRateLimit(int fetchedCount, int extractedCount, String reason, Instant finishedAt) {
         this.fetchedCount = fetchedCount;
+        this.extractedCount = extractedCount;
+        this.pausedReason = reason;
+        this.status = BatchRunStatus.PAUSED_RATE_LIMIT;
+        this.finishedAt = finishedAt;
+    }
+
+    public void markFailed(int fetchedCount, String reason, Instant finishedAt) {
+        markFailed(fetchedCount, 0, reason, finishedAt);
+    }
+
+    public void markFailed(int fetchedCount, int extractedCount, String reason, Instant finishedAt) {
+        this.fetchedCount = fetchedCount;
+        this.extractedCount = extractedCount;
         this.pausedReason = reason;
         this.status = BatchRunStatus.FAILED;
         this.finishedAt = finishedAt;
