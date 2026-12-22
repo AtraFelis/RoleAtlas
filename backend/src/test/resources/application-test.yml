@@ -4,3 +4,9 @@ roleatlas:
     run-once: false
   collector:
     request-delay-ms: 0
+  llm:
+    provider: none
+    request-delay-ms: 0
+    rpm-backoff-ms:
+      - 0
+      - 0

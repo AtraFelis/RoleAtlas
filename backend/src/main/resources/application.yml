@@ -17,6 +17,48 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+  ai:
+    chat:
+      client:
+        enabled: false
+    model:
+      chat: ${roleatlas.llm.provider}
+      embedding: none
+      image: none
+      audio:
+        speech: none
+        transcription: none
+      moderation: none
+    retry:
+      max-attempts: 1
+      on-client-errors: false
+      exclude-on-http-codes:
+        - 429
+    google:
+      genai:
+        api-key: ${ROLEATLAS_GOOGLE_GENAI_API_KEY:${GEMINI_API_KEY:}}
+        chat:
+          model: ${ROLEATLAS_GOOGLE_GENAI_MODEL:gemini-3.5-flash-lite}
+          temperature: 0.0
+    openai:
+      api-key: ${ROLEATLAS_OPENAI_API_KEY:${OPENAI_API_KEY:}}
+      base-url: ${ROLEATLAS_OPENAI_BASE_URL:https://api.openai.com}
+      max-retries: 0
+      chat:
+        max-retries: 0
+        model: ${ROLEATLAS_OPENAI_MODEL:gpt-4o-mini}
+        temperature: 0.0
+    anthropic:
+      api-key: ${ROLEATLAS_ANTHROPIC_API_KEY:${ANTHROPIC_API_KEY:}}
+      base-url: ${ROLEATLAS_ANTHROPIC_BASE_URL:https://api.anthropic.com}
+      max-retries: 0
+      chat:
+        model: ${ROLEATLAS_ANTHROPIC_MODEL:claude-haiku-4-5}
+    ollama:
+      base-url: ${ROLEATLAS_OLLAMA_BASE_URL:http://localhost:11434}
+      chat:
+        model: ${ROLEATLAS_OLLAMA_MODEL:qwen2.5:7b}
+        temperature: 0.0
 
 management:
   endpoints:
@@ -42,3 +84,16 @@ roleatlas:
   dedup:
     jaccard-threshold: 0.80
     window-days: 30
+  llm:
+    provider: ${ROLEATLAS_LLM_PROVIDER:google-genai}
+    request-delay-ms: ${ROLEATLAS_LLM_REQUEST_DELAY_MS:4500}
+    timeout-ms: ${ROLEATLAS_LLM_TIMEOUT_MS:60000}
+    rpm-max-retries: 2
+    rpm-backoff-ms:
+      - 5000
+      - 15000
+    schema-max-retries: 1
+    max-evidence-snippet-length: 200
+    google-genai-base-url: ${ROLEATLAS_GOOGLE_GENAI_BASE_URL:}
+  aggregation:
+    window-months: 6

@@ -4,6 +4,7 @@ import com.roleatlas.common.CompanyType;
 import com.roleatlas.common.ExtractionStatus;
 import com.roleatlas.common.JobDomain;
 import com.roleatlas.common.PostingStatus;
+import com.roleatlas.common.RoleCategoryCode;
 import com.roleatlas.common.SeniorityLevel;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -194,6 +195,42 @@ public class JobPosting {
         if (this.extractionStatus == ExtractionStatus.PENDING) {
             this.extractionStatus = ExtractionStatus.FAILED_FATAL;
         }
+        this.updatedAt = now;
+    }
+
+    public void markExtracted(
+            JobDomain refinedDomain,
+            RoleCategoryCode roleCategoryCode,
+            SeniorityLevel refinedSeniority,
+            Instant now
+    ) {
+        if (refinedDomain != null) {
+            this.jobDomain = refinedDomain;
+        }
+        if (this.jobDomain == JobDomain.IT && roleCategoryCode != null) {
+            this.roleCategoryCode = roleCategoryCode.name();
+        } else {
+            this.roleCategoryCode = RoleCategoryCode.OTHER.name();
+        }
+        if (refinedSeniority != null
+                && refinedSeniority != SeniorityLevel.UNSPECIFIED
+                && this.seniorityLevel == SeniorityLevel.UNSPECIFIED) {
+            this.seniorityLevel = refinedSeniority;
+        }
+        this.extractionStatus = ExtractionStatus.EXTRACTED;
+        this.extractionAttempts++;
+        this.updatedAt = now;
+    }
+
+    public void markSchemaFailed(Instant now) {
+        this.extractionStatus = ExtractionStatus.FAILED_SCHEMA;
+        this.extractionAttempts++;
+        this.updatedAt = now;
+    }
+
+    public void markFatalFailed(Instant now) {
+        this.extractionStatus = ExtractionStatus.FAILED_FATAL;
+        this.extractionAttempts++;
         this.updatedAt = now;
     }
 
