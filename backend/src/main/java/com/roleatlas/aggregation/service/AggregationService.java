@@ -9,7 +9,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 
 @Service
 public class AggregationService {
@@ -36,9 +38,11 @@ public class AggregationService {
                 .map(Timestamp::toInstant)
                 .orElse(null);
 
-        Timestamp windowStartTs = Timestamp.from(windowStart);
-        Timestamp nowTs = Timestamp.from(now);
-        Timestamp lastCollectedTs = lastCollectedAt != null ? Timestamp.from(lastCollectedAt) : null;
+        OffsetDateTime windowStartParam = OffsetDateTime.ofInstant(windowStart, ZoneOffset.UTC);
+        OffsetDateTime nowParam = OffsetDateTime.ofInstant(now, ZoneOffset.UTC);
+        OffsetDateTime lastCollectedParam = lastCollectedAt != null
+                ? OffsetDateTime.ofInstant(lastCollectedAt, ZoneOffset.UTC)
+                : null;
 
         // 1) Upsert all 10 IT role summaries (including 0-posting roles).
         String roleValuesSql = buildRoleValuesSql();
@@ -118,10 +122,10 @@ public class AggregationService {
                 """.formatted(roleValuesSql);
 
         jdbcClient.sql(upsertSummarySql)
-                .param("windowStart", windowStartTs, Types.TIMESTAMP)
-                .param("windowEnd", nowTs, Types.TIMESTAMP)
-                .param("lastCollectedAt", lastCollectedTs, Types.TIMESTAMP)
-                .param("computedAt", nowTs, Types.TIMESTAMP)
+                .param("windowStart", windowStartParam, Types.TIMESTAMP_WITH_TIMEZONE)
+                .param("windowEnd", nowParam, Types.TIMESTAMP_WITH_TIMEZONE)
+                .param("lastCollectedAt", lastCollectedParam, Types.TIMESTAMP_WITH_TIMEZONE)
+                .param("computedAt", nowParam, Types.TIMESTAMP_WITH_TIMEZONE)
                 .update();
 
         // 2) Replace role_item_demand_snapshots atomically inside the same transaction.
@@ -188,9 +192,9 @@ public class AggregationService {
                 """;
 
         jdbcClient.sql(insertDemandSql)
-                .param("windowStart", windowStartTs, Types.TIMESTAMP)
-                .param("windowEnd", nowTs, Types.TIMESTAMP)
-                .param("computedAt", nowTs, Types.TIMESTAMP)
+                .param("windowStart", windowStartParam, Types.TIMESTAMP_WITH_TIMEZONE)
+                .param("windowEnd", nowParam, Types.TIMESTAMP_WITH_TIMEZONE)
+                .param("computedAt", nowParam, Types.TIMESTAMP_WITH_TIMEZONE)
                 .update();
     }
 
