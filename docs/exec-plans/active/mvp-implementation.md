@@ -4,7 +4,7 @@
 
 제외 범위: `INT-009`(경력·민간/공공 필터 및 알리오 연동), `INT-011`~`INT-016`(추이·연관·비교·로그인/개인 역량 분석 등), Next.js SSR, `Spring Batch`, Python 분리 워커, 자동 유료 LLM 폴백 및 자동 Ollama 전환, 미확인 출처의 원문 문장·본문 DB 영구 저장.
 
-완료 조건: 각 단계별 PR이 로컬·원격 검증(문서 검사 + Gradle/프런트 테스트 + `chatgpt-codex-connector` + 별도 세션 독립 리뷰 + 사용자 병합 승인)을 통과해 `main`에 반영되고, Docker Compose 환경에서 공개 ATS 3종 수집 → 멀티 LLM 추출 → 6개월 수요 집계 → 무로그인 대시보드·근거 1:1 조회가 종단 동작한다.
+완료 조건: 각 단계별 PR이 변경 등급별 검증 기준([QUALITY.md](../../QUALITY.md#검증과-병합) — 고위험 경로만 독립 리뷰·`chatgpt-codex-connector`·사용자 병합 승인)과 Gradle/프런트 테스트·CI를 통과해 `main`에 반영되고, Docker Compose 환경에서 공개 ATS 3종 수집 → 멀티 LLM 추출 → 6개월 수요 집계 → 무로그인 대시보드·근거 1:1 조회가 종단 동작한다.
 
 ## 사전 확인 (2026-12-16 KST 완료)
 
@@ -18,7 +18,7 @@
 
 - [x] **Phase 0 · 로컬 개발 환경 준비**:
   - WSL Linux JDK 21(`21.0.13.1 LTS`, `~/.local/jdks/jdk-21` → `~/.local/bin/java`) 및 Windows Docker Desktop WSL2 Ubuntu 통합(`28.5.1`, Docker Compose `v2.40.2-desktop.1`) 확인 완료. *(현재 셸 로그인 이후 `docker` 그룹이 반영된 경우 `sg docker` 또는 WSL 재시작 후 일반 `docker` 사용)*
-- [ ] **Phase 1 · 백엔드 기반 + PostgreSQL(Flyway V1) + 공개 ATS 3종 수집 배치 (`PR A` — 구현·로컬 검증 완료, PR·CI·독립 리뷰·병합 대기)**:
+- [x] **Phase 1 · 백엔드 기반 + PostgreSQL(Flyway V1) + 공개 ATS 3종 수집 배치 (`PR A` — 2026-12-18 `main` 병합, `#22`)**:
   - `docker-compose.yml`(PostgreSQL + 백엔드 서비스 뼈대), `backend/` Gradle(Java 21 · Spring Boot `4.2.0`, 도메인+내부 계층 패키지) 스캐폴드, `.gitignore`에 Java/Gradle 산출물(`.gradle/`, `build/`) 반영.
   - Flyway `V1__init_schema.sql`(설계 9개 테이블 + `job_domain` 컬럼 + 초기 `skills`/`skill_aliases` 사전) + `ats-sources.yml`(초기 26개사) 기동 시 `ats_company_sources` 멱등 동기화.
   - Greenhouse · Lever · Ashby `RestClient` 커넥터, 국내 텍스트 전체 공고(IT+비개발) 수집·`job_domain` 1차 분류(해외·이미지 제외), 후보 키(`dedup_candidate_key`) + 주요 업무 토큰 **Jaccard `>= 0.80`** 중복 제거, 메모리 내 HTML 정제(`Jsoup`)·PII 마스킹, 마감(`CLOSED`) 상태 갱신, `@Scheduled` + `batch-once` CLI 원샷 실행.
@@ -56,6 +56,7 @@
 
 ## 다음 작업자에게
 
-- Phase 1(`feat/phase1-backend-collector`)의 구현과 로컬 검증이 완료되었다. 다음 단계는 커밋·푸시 → `PR A` 생성 → 원격 CI 및 `chatgpt-codex-connector` 리뷰 확인·반영 → 별도 세션 `claude-sonnet-5-5-medium` 독립 리뷰 → 사용자 병합 승인 후 `main` 병합이다.
-- Phase 1은 대용량 `code` PR이므로 소규모 면제 대상이 아니다. 또한 아직 실제 외부 26개사 라이브 ATS 호출과 `docker compose up` 전체 컨테이너 기동은 수행하지 않았으므로(단위/목 서버 + Testcontainers PostgreSQL까지만 검증), 필요 시 PR 검증 또는 Phase 2에서 확인한다.
+- Phase 1(`PR A`, `#22`, `e2e326b`)이 `main`에 병합되었다. 다음 작업은 **Phase 2**(`Spring AI 2.1` 멀티 LLM 추출 + `429` 중단/재개 + 정규화·분류·6개월 집계)다.
+- 변경 등급 및 리뷰 기준은 2026-12-22 경량화된 [검증과 병합 기준](../../QUALITY.md#검증과-병합)을 따른다. Phase 2의 `extraction`/`llm`·Flyway 변경은 고위험 경로로 독립 리뷰·`chatgpt-codex-connector`·사용자 병합 승인이 필요하며, 일반 조회 API·프런트엔드·테스트 코드는 CI 통과로 병합한다.
+- 아직 실제 외부 26개사 라이브 ATS 호출과 `docker compose up` 전체 컨테이너 기동은 수행하지 않았으므로(단위/목 서버 + Testcontainers PostgreSQL까지만 검증), Phase 2 이후 통합 검증에서 확인한다.
 - 외부 공개 배포 전까지 공개 ATS 3종 제3자 재사용 약관 확인, 기본 LLM 공급자(20~30건 샘플 평가), 호스팅 서버 벤더 선정을 마무리한다.

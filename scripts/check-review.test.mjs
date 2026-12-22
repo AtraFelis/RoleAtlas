@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { checkPullRequest, evaluate, isSmallCodeWaivable } from './check-review.mjs';
+import { checkPullRequest, evaluate, isHighRiskCode } from './check-review.mjs';
 
 const head = 'a'.repeat(40);
 const base = 'b'.repeat(40);
@@ -65,7 +65,28 @@ test('정책 문서 변경은 독립 리뷰 없이 사용자 검토 승인만 �
   assert.deepEqual(evaluate(mixed, policy), []);
 });
 
-test('실행 코드 변경은 신뢰한 독립 리뷰어의 별도 세션 검토와 사용자 병합 승인을 모두 요구한다', () => {
+test('일반 실행 코드 변경은 필수 CI 통과와 차단 리뷰 없음만으로 통과한다', () => {
+  for (const path of [
+    'backend/src/main/java/com/roleatlas/posting/domain/JobPosting.java',
+    'backend/src/test/java/com/roleatlas/collector/service/HtmlTextCleanerTest.java',
+    'frontend/src/App.tsx',
+    '.gitignore',
+  ]) {
+    const input = sample({}, path);
+    input.reviews = [];
+    assert.equal(isHighRiskCode(input.files), false, path);
+    assert.deepEqual(evaluate(input, policy), []);
+    assert.deepEqual(evaluate(input), []);
+
+    input.reviews.push({ user: { id: 7 }, state: 'CHANGES_REQUESTED' });
+    blocked(input);
+
+    const solo = soloCase(path);
+    assert.deepEqual(checkPullRequest('9', solo.run, {}), []);
+  }
+});
+
+test('고위험 실행 코드 변경은 신뢰한 독립 리뷰어의 별도 세션 검토와 사용자 병합 승인을 모두 요구한다', () => {
   assert.deepEqual(evaluate(sample(), policy), []);
   assert.ok(evaluate(sample()).length);
 
@@ -101,13 +122,26 @@ test('같은 세션과 원본 확인 누락, 같은 모델의 사유 누락, 오
   blocked(input);
 });
 
-test('하네스 코드, 혼합, 미분류와 코드 파일의 문서 이름 변경은 모두 실행 코드 기준을 적용한다', () => {
+test('하네스·CI·보안·Flyway·핵심 수집/중복/LLM 경로와 이름 변경은 모두 고위험 실행 코드 기준을 적용한다', () => {
   const approval = review(3, { base, verdict: 'approve-merge' });
-  for (const path of ['scripts/check-docs.mjs', '.github/workflows/harness.yml',
-    '.githooks/pre-push', 'dependencies', 'src/main', 'UNKNOWN.md']) {
+  for (const path of [
+    'scripts/check-docs.mjs',
+    '.github/workflows/harness.yml',
+    '.githooks/pre-push',
+    'backend/src/main/resources/db/migration/V2__add_index.sql',
+    'backend/src/main/java/com/roleatlas/collector/service/AtsCollectorService.java',
+    'backend/src/main/java/com/roleatlas/dedup/service/DeduplicationService.java',
+    'backend/src/main/java/com/roleatlas/extraction/LlmClient.java',
+    'backend/SecurityConfig.java',
+    '.env.example',
+    '.envrc',
+    'backend/.envrc',
+    'certs/server.pem',
+  ]) {
     const input = sample({}, 'README.md');
     input.files.push({ filename: path, status: 'modified' });
     input.pr.changed_files++;
+    assert.equal(isHighRiskCode(input.files), true, path);
     for (const other of [[], [review(3, { base, verdict: 'approve' })], [{ ...approval, commit_id: base }],
       [review(1, { base, verdict: 'approve-merge' })], [review(3, { base: head, verdict: 'approve-merge' })]]) {
       blocked({ ...input, reviews: [input.reviews[0], ...other] });
@@ -117,16 +151,39 @@ test('하네스 코드, 혼합, 미분류와 코드 파일의 문서 이름 변�
     blocked(input);
   }
 
-  // Renaming a code file to a general doc must still require full code review + user approval.
+  // Renaming a high-risk code file to a general doc must still require full code review + user approval.
   const renameBypass = sample({}, 'README.md');
   renameBypass.files[0] = { filename: 'README.md', previous_filename: 'scripts/a.mjs', status: 'renamed' };
   renameBypass.reviews = [review(3, { base, verdict: 'approve-merge' })];
+  assert.equal(isHighRiskCode(renameBypass.files), true);
   blocked(renameBypass);
 
   const missingPrev = sample({}, 'README.md');
   missingPrev.files[0].status = 'renamed';
   missingPrev.reviews = [review(3, { base, verdict: 'approve-merge' })];
+  assert.equal(isHighRiskCode(missingPrev.files), true);
   blocked(missingPrev);
+
+  // Mixing policy docs and normal app code skips independent review, but preserves policy-doc user approval.
+  for (const policyPath of ['AGENTS.md', '.github/pull_request_template.md']) {
+    const mixedPolicy = sample({}, 'README.md');
+    mixedPolicy.files.push(
+      { filename: policyPath, status: 'modified' },
+      { filename: 'frontend/src/App.tsx', status: 'modified' },
+    );
+    mixedPolicy.pr.changed_files = 3;
+    mixedPolicy.reviews = [];
+    assert.equal(isHighRiskCode(mixedPolicy.files), false, policyPath);
+    blocked(mixedPolicy);
+    mixedPolicy.reviews = [review(3, { base, verdict: 'approve-merge' })];
+    assert.deepEqual(evaluate(mixedPolicy, policy), [], policyPath);
+
+    const soloMixed = soloCase('frontend/src/App.tsx');
+    soloMixed.input.files.push({ filename: policyPath, status: 'modified' });
+    soloMixed.input.pr.changed_files = 2;
+    assert.ok(checkPullRequest('9', soloMixed.run, {}).length, policyPath);
+    assert.deepEqual(checkPullRequest('9', soloMixed.run, { approval: soloMixed.approval }), [], policyPath);
+  }
 });
 
 test('검사 누락, 실패, 실행 중, 다른 PR 또는 커밋과 일부 목록만 가져온 경우에는 보류한다', () => {
@@ -290,91 +347,11 @@ test('1인 운영에서 계정·저장소·CI·리뷰 차단 조건을 우회할
   input.pr.user = { id: 7, type: 'User' }; denied();
 });
 
-test('소규모 일반 실행 코드는 하네스·CI·보안 경로 제외와 파일·줄 수 상한 및 비보안 확인을 충족할 때만 사용자 선택으로 독립 리뷰를 면제한다', () => {
-  const small = soloCase('.gitignore');
-  small.input.files = [{ filename: '.gitignore', status: 'modified', additions: 3, deletions: 0, changes: 3 }];
-  const waivedApproval = {
-    ...small.approval,
-    skipIndependentReview: true,
-    securitySensitive: false,
-    skipReason: '사용자 직접 검토 후 단독 승인',
-  };
-  assert.equal(isSmallCodeWaivable(small.input.files), true);
-  assert.deepEqual(checkPullRequest('9', small.run, { approval: waivedApproval }), []);
-
-  // Multi-account mode also honors valid small-code waiver from trusted user, while blocking invalid waivers.
-  const multi = sample({}, '.gitignore');
-  multi.files = [{ filename: '.gitignore', status: 'modified', additions: 3, deletions: 0, changes: 3 }];
-  multi.reviews = [review(3, { base, verdict: 'approve-merge', skipIndependentReview: true, securitySensitive: false, skipReason: '직접 검토 완료' })];
-  assert.deepEqual(evaluate(multi, policy), []);
-  multi.reviews = [review(3, { base, verdict: 'approve-merge', skipIndependentReview: true, securitySensitive: false, skipReason: ' ' })];
-  blocked(multi);
-  multi.reviews = [review(3, { base, verdict: 'approve-merge', skipIndependentReview: true, securitySensitive: true, skipReason: '직접 검토 완료' })];
-  blocked(multi);
-
-  // Boundary: 2 files and 30 changed lines pass.
-  small.input.files = [
-    { filename: '.gitignore', status: 'modified', additions: 10, deletions: 5, changes: 15 },
-    { filename: 'backend/App.java', status: 'modified', additions: 10, deletions: 5, changes: 15 },
-  ];
-  small.input.pr.changed_files = 2;
-  assert.deepEqual(checkPullRequest('9', small.run, { approval: waivedApproval }), []);
-
-  // Exceeding 30 changed lines or 2 files requires independent review.
-  small.input.files[1] = { filename: 'backend/App.java', status: 'modified', additions: 11, deletions: 5, changes: 16 };
-  assert.ok(checkPullRequest('9', small.run, { approval: waivedApproval }).length);
-
-  small.input.files = [
-    { filename: 'a.txt', status: 'modified', additions: 1, deletions: 0, changes: 1 },
-    { filename: 'b.txt', status: 'modified', additions: 1, deletions: 0, changes: 1 },
-    { filename: 'c.txt', status: 'modified', additions: 1, deletions: 0, changes: 1 },
-  ];
-  small.input.pr.changed_files = 3;
-  assert.ok(checkPullRequest('9', small.run, { approval: waivedApproval }).length);
-
-  // Harness scripts, hooks, CI, security/auth/secrets paths, and renames from protected paths are never waivable even at 1 line.
-  small.input.pr.changed_files = 1;
-  for (const file of [
-    { filename: 'scripts/check-review.mjs', status: 'modified', additions: 1, deletions: 0, changes: 1 },
-    { filename: '.githooks/pre-commit', status: 'modified', additions: 1, deletions: 0, changes: 1 },
-    { filename: '.github/workflows/harness.yml', status: 'modified', additions: 1, deletions: 0, changes: 1 },
-    { filename: 'README.md', previous_filename: 'scripts/check-docs.mjs', status: 'renamed', additions: 1, deletions: 0, changes: 1 },
-    { filename: 'backend/src/main/java/auth/AuthHandler.java', status: 'modified', additions: 1, deletions: 0, changes: 1 },
-    { filename: 'backend/SecurityConfig.java', status: 'modified', additions: 1, deletions: 0, changes: 1 },
-    { filename: 'backend/JwtFilter.java', status: 'modified', additions: 1, deletions: 0, changes: 1 },
-    { filename: 'config/secrets.yml', status: 'modified', additions: 1, deletions: 0, changes: 1 },
-    { filename: '.env.example', status: 'modified', additions: 1, deletions: 0, changes: 1 },
-    { filename: 'certs/server.pem', status: 'modified', additions: 1, deletions: 0, changes: 1 },
-    { filename: 'backend/App.java', previous_filename: 'backend/AuthHandler.java', status: 'renamed', additions: 1, deletions: 0, changes: 1 },
-  ]) {
-    small.input.files = [file];
-    assert.equal(isSmallCodeWaivable(small.input.files), false);
-    assert.ok(checkPullRequest('9', small.run, { approval: waivedApproval }).length);
+test('고위험 경로 판별은 빈 목록과 잘못된 경로를 안전하게 고위험으로 처리한다', () => {
+  for (const invalid of [[], null, undefined, [{ filename: '../scripts/a.mjs' }], [{ filename: 'docs\\a.md' }], [{ filename: '' }]]) {
+    assert.equal(isHighRiskCode(invalid), true);
   }
-
-  // Binary 0-line changes, missing line counts, mismatched changes, blank reason, missing/true securitySensitive, or CI failures are blocked.
-  for (const badFiles of [
-    [{ filename: 'blob.bin', status: 'added', additions: 0, deletions: 0, changes: 0 }],
-    [{ filename: '.gitignore', status: 'modified' }],
-    [{ filename: '.gitignore', status: 'modified', additions: 2, deletions: 0, changes: 3 }],
-    [
-      { filename: '.gitignore', status: 'modified', additions: 2, deletions: 0, changes: 2 },
-      { filename: 'sneaky.bin', status: 'added', additions: 0, deletions: 0, changes: 0 },
-    ],
-  ]) {
-    small.input.files = badFiles;
-    small.input.pr.changed_files = badFiles.length;
-    assert.ok(checkPullRequest('9', small.run, { approval: waivedApproval }).length);
-  }
-
-  small.input.files = [{ filename: '.gitignore', status: 'modified', additions: 2, deletions: 0, changes: 2 }];
-  small.input.pr.changed_files = 1;
-  assert.ok(checkPullRequest('9', small.run, { approval: { ...waivedApproval, skipReason: '' } }).length);
-  assert.ok(checkPullRequest('9', small.run, { approval: { ...waivedApproval, skipIndependentReview: false } }).length);
-  assert.ok(checkPullRequest('9', small.run, { approval: { ...waivedApproval, securitySensitive: true } }).length);
-  const withoutFlag = { ...waivedApproval };
-  delete withoutFlag.securitySensitive;
-  assert.ok(checkPullRequest('9', small.run, { approval: withoutFlag }).length);
-  small.input.workflow.conclusion = 'failure';
-  assert.ok(checkPullRequest('9', small.run, { approval: waivedApproval }).length);
+  const renameSensitive = [{ filename: 'backend/App.java', previous_filename: 'backend/AuthHandler.java', status: 'renamed' }];
+  assert.equal(isHighRiskCode(renameSensitive), true);
+  assert.equal(isHighRiskCode([{ filename: 'backend/src/main/java/com/roleatlas/common/AtsType.java', status: 'modified' }]), false);
 });

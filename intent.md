@@ -1,5 +1,9 @@
 # RoleAtlas 제품 방향
 
+> **Status: Frozen (초기 기획 기록)**
+> 이 문서는 RoleAtlas MVP의 초기 문제 정의와 방향성을 보존하는 읽기 전용 기록이다.
+> 확정된 기술 결정은 [기술 결정 기록](docs/decisions/README.md), 최신 설계·계약은 [기술 설계](docs/design-docs/README.md), 세부 구현 수치와 설정은 실제 코드(`backend/`·`frontend/`)를 단일 진실 원천(SSOT)으로 삼으며 코드·설계 변경을 이 문서로 역동기화하지 않는다.
+
 **현재 단계는 MVP 기능 명세, 핵심 ADR 3건(출처·인프라·언어/프레임워크) 및 통합 기술 설계 완료(MVP 구현 전)이다.** [개별 아이디어와 논의 상태](docs/intents/README.md)에서 채택·보류 항목을 관리하며, 채택 기획 9건은 [기능 명세](docs/specs/README.md)와 [기술 설계](docs/design-docs/README.md)로 연결했다.
 
 ## 해결하고 싶은 문제
@@ -53,3 +57,7 @@
 ## 다음 단계
 
 채택한 기획 9건의 세부 동작과 확인 기준은 [기능 명세](docs/specs/README.md)에, 공고 출처·무료 인프라·언어/프레임워크 방향은 [기술 결정 기록](docs/decisions/README.md)에, PostgreSQL 스키마·배치·API·대시보드 구조는 [기술 설계](docs/design-docs/README.md)에 정리되어 있다. 다음 단계는 설계 미결 항목을 확인하고 [실행 계획](docs/exec-plans/README.md)에 따라 MVP 구현에 착수하는 것이다.
+
+## 추후 하네스 최적화 메모 (미착수)
+
+- **로컬 Git 훅 스냅샷 경량화 ([scripts/run-hook.mjs](scripts/run-hook.mjs))**: 현재 `pre-commit`·`pre-push` 훅의 `snapshot()`은 매 커밋·푸시마다 저장소 전체 추적 파일(`backend/`·`frontend/` 포함)을 `git cat-file`로 하나씩 임시 폴더에 복사한다. 구현 파일이 늘어 훅 속도가 느려지면 검사 대상 경로(`docs/`, `.agents/`, `scripts/`, 루트 `.md`)만 추출하거나 `git archive` 일괄 복사로 단순화한다.
