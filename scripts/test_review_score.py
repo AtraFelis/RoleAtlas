@@ -236,7 +236,8 @@ class ReviewScoreTest(unittest.TestCase):
         self.assertEqual(gen_cfg["maxOutputTokens"], 8192)
         self.assertEqual(result["intent"], "명확함")
 
-    def _run_github_review(self, files, *, env, gemini_result=None, gemini_side_effect=None):
+    def _run_github_review(self, files, *, env, gemini_result=None, gemini_side_effect=None,
+                           check_runs_sequence=None, wait_ci=0):
         pr_obj = {
             "number": 42,
             "title": "Test PR",
@@ -248,7 +249,13 @@ class ReviewScoreTest(unittest.TestCase):
             "head": {"ref": "feat/test", "sha": "head222"},
             "labels": [],
         }
-        actions = {"merged": False, "posted_reviews": [], "gemini_models": []}
+        actions = {"merged": False, "posted_reviews": [], "updated_reviews": [], "gemini_models": []}
+        default_checks = [
+            {"name": "RoleAtlas verification", "status": "completed", "conclusion": "success"},
+            {"name": "Backend verification", "status": "completed", "conclusion": "success"},
+        ]
+        seq = list(check_runs_sequence) if check_runs_sequence is not None else None
+        seq_idx = {"i": 0}
 
         def fake_gh(endpoint, *, paginate=False, method="GET", data=None):
             if endpoint.endswith("/pulls/42") and method == "GET":
@@ -257,6 +264,9 @@ class ReviewScoreTest(unittest.TestCase):
                 return files
             if "/reviews?" in endpoint and method == "GET":
                 return []
+            if "/reviews/" in endpoint and method == "PUT":
+                actions["updated_reviews"].append(data)
+                return {"id": 9001}
             if "/reviews" in endpoint and method == "POST":
                 actions["posted_reviews"].append(data)
                 return {"id": 9001}
@@ -266,10 +276,11 @@ class ReviewScoreTest(unittest.TestCase):
                 import base64
                 return {"content": base64.b64encode(b"# REVIEW").decode()}
             if "/check-runs?" in endpoint:
-                return [
-                    {"name": "RoleAtlas verification", "status": "completed", "conclusion": "success"},
-                    {"name": "Backend verification", "status": "completed", "conclusion": "success"},
-                ]
+                if seq is None:
+                    return default_checks
+                idx = min(seq_idx["i"], len(seq) - 1)
+                seq_idx["i"] += 1
+                return seq[idx]
             if endpoint.endswith("/status"):
                 return {"state": "success", "total_count": 0}
             if endpoint.endswith("/merge") and method == "PUT":
@@ -287,8 +298,10 @@ class ReviewScoreTest(unittest.TestCase):
         clean_env.update(env)
         with patch.dict(os.environ, clean_env, clear=True), \
              patch.object(review, "gh", side_effect=fake_gh), \
-             patch.object(review, "gemini", side_effect=fake_gemini):
-            review.github_review("AtraFelis/RoleAtlas", 42, "head222", post=True, merge_if_ready=True, wait_ci=0)
+             patch.object(review, "gemini", side_effect=fake_gemini), \
+             patch.object(review.time, "sleep", return_value=None):
+            review.github_review("AtraFelis/RoleAtlas", 42, "head222", post=True,
+                                 merge_if_ready=True, wait_ci=wait_ci)
         return actions
 
     def test_github_review_routing_and_blocking_gate(self):
@@ -357,6 +370,111 @@ class ReviewScoreTest(unittest.TestCase):
         high_act = self._run_github_review(high_files, env={"PR_REVIEW_GEMINI_API_KEY": "k"}, gemini_result=clean_review)
         self.assertEqual(high_act["gemini_models"], ["gemini-4-neon"])
         self.assertFalse(high_act["merged"])
+
+    def test_nonblocking_comments_move_to_summary_body_for_auto_merge(self):
+        base_assessments = {
+            "intent": {"grade": "green", "reason_ko": "양호", "reason_en": "OK"},
+            "architecture": {"grade": "green", "reason_ko": "양호", "reason_en": "OK"},
+            "tests": {"grade": "green", "reason_ko": "양호", "reason_en": "OK"},
+        }
+        nonblocking_review = {
+            "intent": "OK",
+            "architecture": "OK",
+            "assessments": base_assessments,
+            "comments": [
+                {
+                    "path": "backend/src/main/java/com/roleatlas/api/RoleController.java",
+                    "line": 1,
+                    "severity": "suggestion",
+                    "body": "공통 헬퍼 추출 제안",
+                },
+                {
+                    "path": "backend/src/main/java/com/roleatlas/api/RoleController.java",
+                    "line": 2,
+                    "severity": "minor",
+                    "body": "사소한 중복 정리 제안",
+                },
+            ],
+        }
+        blocking_review = {
+            "intent": "OK",
+            "architecture": "OK",
+            "assessments": base_assessments,
+            "comments": [{
+                "path": "backend/src/main/java/com/roleatlas/api/RoleController.java",
+                "line": 1,
+                "severity": "blocking",
+                "body": "[R-06] 경계 위반",
+            }],
+        }
+        minor_high_review = {
+            "intent": "OK",
+            "architecture": "OK",
+            "assessments": base_assessments,
+            "comments": [{
+                "path": "backend/src/main/java/com/roleatlas/collector/service/AtsCollectorService.java",
+                "line": 1,
+                "severity": "minor",
+                "body": "고위험 PR 사소한 제안",
+            }],
+        }
+        med_files = [changed("backend/src/main/java/com/roleatlas/api/RoleController.java")]
+        high_files = [changed("backend/src/main/java/com/roleatlas/collector/service/AtsCollectorService.java")]
+
+        # Auto-mergeable risk:medium puts non-blocking notes in body with zero inline threads
+        med_act = self._run_github_review(med_files, env={"PR_REVIEW_GEMINI_API_KEY": "k"}, gemini_result=nonblocking_review)
+        self.assertTrue(med_act["merged"])
+        self.assertEqual(med_act["posted_reviews"][0]["comments"], [])
+        med_body = med_act["posted_reviews"][0]["body"]
+        self.assertIn("RoleController.java:1", med_body)
+        self.assertIn("RoleController.java:2", med_body)
+        self.assertIn("공통 헬퍼 추출 제안", med_body)
+        self.assertIn("사소한 중복 정리 제안", med_body)
+
+        # Blocking finding stays as inline review thread
+        block_act = self._run_github_review(med_files, env={"PR_REVIEW_GEMINI_API_KEY": "k"}, gemini_result=blocking_review)
+        self.assertFalse(block_act["merged"])
+        self.assertEqual(len(block_act["posted_reviews"][0]["comments"]), 1)
+
+        # risk:high keeps minor notes as inline review threads
+        high_act = self._run_github_review(high_files, env={"PR_REVIEW_GEMINI_API_KEY": "k"}, gemini_result=minor_high_review)
+        self.assertFalse(high_act["merged"])
+        self.assertEqual(len(high_act["posted_reviews"][0]["comments"]), 1)
+
+        # ci == "unknown" keeps non-blocking notes as inline review threads
+        with patch.object(review, "ci_status", return_value="unknown"):
+            unknown_act = self._run_github_review(
+                med_files,
+                env={"PR_REVIEW_GEMINI_API_KEY": "k"},
+                gemini_result=nonblocking_review,
+            )
+        self.assertFalse(unknown_act["merged"])
+        self.assertEqual(len(unknown_act["posted_reviews"][0]["comments"]), 2)
+
+        # ci: pending -> passed preserves non-blocking notes across PUT review body update
+        pending_checks = [
+            {"name": "RoleAtlas verification", "status": "in_progress", "conclusion": None},
+            {"name": "Backend verification", "status": "completed", "conclusion": "success"},
+        ]
+        passed_checks = [
+            {"name": "RoleAtlas verification", "status": "completed", "conclusion": "success"},
+            {"name": "Backend verification", "status": "completed", "conclusion": "success"},
+        ]
+        pending_act = self._run_github_review(
+            med_files,
+            env={"PR_REVIEW_GEMINI_API_KEY": "k"},
+            gemini_result=nonblocking_review,
+            check_runs_sequence=[pending_checks, pending_checks, passed_checks],
+            wait_ci=1,
+        )
+        self.assertTrue(pending_act["merged"])
+        self.assertEqual(pending_act["posted_reviews"][0]["comments"], [])
+        self.assertEqual(len(pending_act["updated_reviews"]), 1)
+        updated_body = pending_act["updated_reviews"][0]["body"]
+        self.assertIn("RoleController.java:1", updated_body)
+        self.assertIn("RoleController.java:2", updated_body)
+        self.assertIn("공통 헬퍼 추출 제안", updated_body)
+        self.assertIn("사소한 중복 정리 제안", updated_body)
 
 
 if __name__ == "__main__":
