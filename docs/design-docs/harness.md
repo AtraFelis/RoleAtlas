@@ -1,6 +1,6 @@
 # 하네스 검증과 자동 머지 설계
 
-2026-12-22 `pr-review-lite` 전환에 따라 기존의 `check-review.mjs` 기반 다단계 승인·1인 수동 JSON 대조를 걷어내고, **결정론적 CI + 위험 점수 기반 자동 머지** 구조로 단순화했다. 이전 기록은 [완료한 실행 계획](../exec-plans/completed/harness.md)과 [하네스 경량화 기록](../exec-plans/completed/harness-lightweight.md)에 보관한다.
+2026-12-22 `pr-review-lite` 전환과 구버전 잔재 정리에 따라 `check-review.mjs`, `change-scope.mjs`, `hooks.mjs`/`run-hook.mjs`를 제거하고 **결정론적 CI(문서·하네스·Gradle 테스트) + 위험 점수 기반 자동 머지** 구조로 단순화했다.
 
 ## 문서 검증
 
@@ -16,13 +16,10 @@
 
 | 시점 | 검사 대상과 동작 |
 | --- | --- |
-| 작업 완료 | 변경 영역에 맞는 문서 검사·스크립트 테스트·제품 테스트를 실행하고 미실행 사유를 구분한다. |
-| 커밋 전 (로컬 훅) | Git 인덱스에 담긴 파일로 `check-docs.mjs`를 실행한다. |
-| 푸시 전 (로컬 훅) | [분류기](../../scripts/change-scope.mjs) 기준으로 문서 전용 변경은 문서 검사만, 실행 코드 변경이나 비교 기준 미확인 시 `scripts/*.test.mjs`를 함께 실행한다. |
-| PR과 푸시 (CI) | [harness.yml](../../.github/workflows/harness.yml)이 읽기 권한으로 새 체크아웃에서 문서 검사와 하네스 테스트를 재실행한다. |
-| PR 리뷰·머지 게이트 | [pr-review-lite.yml](../../.github/workflows/pr-review-lite.yml)이 신뢰 커밋(`github.workflow_sha`)의 [review.py](../../.github/pr-review-lite/review.py)로 위험 점수와 라벨을 붙이고, CI가 통과한 저·중 위험(`0–69점`) PR을 자동 머지한다. |
-
-로컬 훅은 `node scripts/hooks.mjs install`로 설치하고 `node scripts/hooks.mjs remove`로 해제할 수 있다. 기존 훅이나 `core.hooksPath` 설정과 충돌하면 덮어쓰지 않는다. 훅 스크립트는 비대화형 WSL 셸과 Windows 환경 모두에서 `PATH`와 `NVM_DIR` 등 표준 경로에서 Node를 탐색한다.
+| 커밋 전 (로컬 훅) | [.githooks/pre-commit](../../.githooks/pre-commit)이 `node scripts/check-docs.mjs`를 실행한다. |
+| 푸시 전 (로컬 훅) | [.githooks/pre-push](../../.githooks/pre-push)가 `node scripts/check-docs.mjs`와 `node --test scripts/*.test.mjs`를 실행한다. |
+| PR과 푸시 (CI) | [harness.yml](../../.github/workflows/harness.yml)이 읽기 권한으로 문서·하네스 테스트(`RoleAtlas verification`)와 Java 21 + Gradle/Testcontainers 테스트(`Backend verification`)를 실행한다. |
+| PR 리뷰·머지 게이트 | [pr-review-lite.yml](../../.github/workflows/pr-review-lite.yml)이 신뢰 커밋(`github.workflow_sha`)의 [review.py](../../.github/pr-review-lite/review.py)로 위험 점수와 라벨을 붙이고, CI가 모두 통과한 저·중 위험(`0–69점`) PR을 자동 머지한다. |
 
 ## 제품 개발 단계별 검증
 

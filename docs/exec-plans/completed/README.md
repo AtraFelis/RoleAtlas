@@ -2,6 +2,4 @@
 
 [완료 기준](../README.md)을 충족한 실행 계획을 보관한다. 후속 변경이 생기면 이전 근거를 유지하고 새 계획에서 연결한다.
 
-- [2026-12-15 · 하네스 3단계 경량화](harness-lightweight.md)
-- [2026-12-14 · 하네스 검증과 독립 리뷰 도입](harness.md)
-- [2026-12-12 · RoleAtlas 하네스 구축](project-harness.md)
+*(2026-12-22 하네스 단순화 과정에서 구버전 하네스 완료 기록 3건(`harness.md`, `harness-lightweight.md`, `project-harness.md`)을 정리했다. 변경 이력은 Git 로그에서 확인할 수 있다.)*

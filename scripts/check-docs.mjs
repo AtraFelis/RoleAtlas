@@ -15,6 +15,10 @@ const required = [
   'docs/DESIGN.md', 'docs/SECURITY.md', 'docs/GLOSSARY.md',
   ...skills,
 ];
+// Frozen historical link targets removed during 2026-12-22 harness simplification.
+const frozenLegacyLinks = new Set([
+  'intent.md->scripts/run-hook.mjs',
+]);
 
 // Only authored Markdown is in scope. Never descend into linked folders.
 function* markdownFiles(root, dir = '') {
@@ -117,6 +121,7 @@ export function checkDocs(files = readProject(project), assetExists = path => ex
         continue;
       }
       const dest = docs.get(target);
+      if (frozenLegacyLinks.has(file + '->' + target)) continue;
       if (!dest && (/\.md$/i.test(target) || !assetExists(target))) {
         errors.push(at + '끊어진 링크 → ' + href);
         continue;

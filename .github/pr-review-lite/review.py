@@ -91,18 +91,31 @@ def local_pr(repo, base, head, number, title, body):
 
 
 def score(files):
-    paths = [
-        path.lower().replace("\\", "/")
+    raw_paths = [
+        path.replace("\\", "/")
         for file in files
         for path in (file["filename"], file.get("previous_filename"))
         if path
     ]
+    paths = [path.lower() for path in raw_paths]
     sensitive = re.compile(
         r"(?:^|[/.\-_])(?:payments?|billing|checkout|refunds?|settlement|auth|oauth|jwt|"
         r"permissions?|security|migrations?|deploy|secrets?|workflows|"
         r"collector|dedup|extraction|llm)(?:$|[/.\-_])"
     )
-    high_risk_prefix = ("scripts/", ".githooks/", ".github/", "backend/")
+    sensitive_camel = re.compile(
+        r"(?:^|[/.\-_a-z])(?:Auth|OAuth|JWT|Jwt|Security|Secret|Permission)(?:$|[/.\-_A-Z])"
+    )
+    high_risk_prefix = (
+        "scripts/",
+        ".githooks/",
+        ".github/",
+        "backend/src/main/resources/db/migration/",
+        "backend/src/main/java/com/roleatlas/collector/",
+        "backend/src/main/java/com/roleatlas/dedup/",
+        "backend/src/main/java/com/roleatlas/extraction/",
+        "backend/src/main/java/com/roleatlas/llm/",
+    )
     env_secret = re.compile(r"(?:^|/)\.env(?:\..+)?$")
     env_example = re.compile(r"(?:^|/)\.env(?:\.[^/]+)?\.(?:example|template)$")
     cert_or_key = (".pem", ".key", ".p12", ".pfx", ".jks", ".keystore")
@@ -133,11 +146,13 @@ def score(files):
         )
 
     high_risk = [path for path in paths if roleatlas_high_risk(path)]
-    behavior = [path for path in paths if not presentation_or_tests(path)]
+    behavior_raw = [path for path in raw_paths if not presentation_or_tests(path.lower())]
+    behavior = [path.lower() for path in behavior_raw]
     reasons = []
     if high_risk:
-        reasons.append((72, "RoleAtlas 고위험 경로 변경(하네스·보안·backend CI 미도입) / RoleAtlas high-risk path"))
-    elif any(sensitive.search(path) for path in behavior):
+        reasons.append((72, "RoleAtlas 고위험 경로 변경(하네스·보안·DB 마이그레이션·핵심 도메인) / RoleAtlas high-risk path"))
+    elif (any(sensitive.search(path) for path in behavior)
+          or any(sensitive_camel.search(path) for path in behavior_raw)):
         reasons.append((72, "민감한 동작 경로 변경 / sensitive behavior path"))
     elif behavior:
         reasons.append((32, "동작 코드 또는 설정 변경 / behavior or configuration"))

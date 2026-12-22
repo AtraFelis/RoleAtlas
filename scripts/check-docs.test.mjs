@@ -144,3 +144,14 @@ test('필수 스킬 세 경로와 추가 스킬 및 references 상대 링크를 
   assert.deepEqual(ok.errors, []);
   assert.equal(ok.skills, 4);
 });
+
+test('동결 문서의 제거된 구버전 링크 1건만 예외 허용하고 다른 깨진 링크는 실패한다', () => {
+  const docs = fixture();
+  docs.set('intent.md', '[훅](scripts/run-hook.mjs)');
+  assert.deepEqual(check(docs).errors, []);
+
+  docs.set('intent.md', '[훅](scripts/run-hook.mjs)\n[없음](scripts/missing.mjs)');
+  const { errors } = check(docs);
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /intent\.md:2 끊어진 링크 → scripts\/missing\.mjs/);
+});

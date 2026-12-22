@@ -12,6 +12,7 @@ RoleAtlas/
 ├── ARCHITECTURE.md
 ├── intent.md                   # 초기 기획 기록 (Frozen)
 ├── backend/                    # Java 21 · Spring Boot · Flyway · 공개 ATS 수집 배치
+│   └── AGENTS.md               # 백엔드 모듈 지침·아키텍처·품질 규칙
 ├── docker-compose.yml
 ├── docs/
 │   ├── intents/                # 개별 기획 (기존 기록 동결 보존)
@@ -21,7 +22,7 @@ RoleAtlas/
 │   ├── exec-plans/
 │   │   ├── active/             # 활성 실행 계획 (mvp-implementation.md)
 │   │   └── completed/
-│   ├── templates/
+│   ├── templates/              # ADR · 실행 계획 양식
 │   ├── harness.md
 │   ├── DESIGN.md
 │   ├── SECURITY.md
@@ -29,14 +30,13 @@ RoleAtlas/
 ├── .agents/
 │   └── skills/                 # 프로젝트 스킬 3종 (plan · verify · sync)
 ├── scripts/
-│   ├── change-scope.mjs        # pre-push용 변경 등급 분류기
 │   ├── check-docs.mjs          # 문서 링크·앵커·스킬 연결 검사기
-│   ├── hooks.mjs               # 로컬 Git 훅 설치/해제
-│   └── run-hook.mjs            # pre-commit / pre-push 실행기
+│   └── check-docs.test.mjs     # 문서 검사기 테스트
+├── .githooks/                  # 단순 로컬 pre-commit / pre-push 셸 훅
 ├── .github/
 │   ├── pr-review-lite/review.py # 위험 점수·라벨·자동 머지 게이트
 │   └── workflows/
-│       ├── harness.yml         # 문서·하네스 스크립트 CI
+│       ├── harness.yml         # 문서·하네스·Gradle Testcontainers CI
 │       └── pr-review-lite.yml  # PR 리뷰 라벨·자동 머지 워크플로
 └── design/                     # 기존 디자인 시안
 ```
@@ -58,5 +58,5 @@ RoleAtlas/
 
 - [AGENTS.md](AGENTS.md)가 권위 우선순위, 단방향 문서 수명주기, 승인 기준을 정하고 [.agents/skills](.agents/skills/) 3개 스킬(`plan`·`verify`·`sync`)을 연결한다.
 - [문서 검사기](scripts/check-docs.mjs)는 필수 파일, 빈 문서, 상대 링크·제목 앵커, 스킬 형식과 `AGENTS.md` 연결을 검사한다.
-- [하네스 설계](docs/design-docs/harness.md)와 [REVIEW.md](REVIEW.md)는 결정론적 CI([harness.yml](.github/workflows/harness.yml))와 위험 점수 기반 자동 머지([pr-review-lite.yml](.github/workflows/pr-review-lite.yml)) 구조를 정한다. [로컬 훅](.githooks/)은 인덱스와 푸시 끝 커밋을 분리 검사한다.
+- [하네스 설계](docs/design-docs/harness.md)와 [REVIEW.md](REVIEW.md)는 결정론적 CI([harness.yml](.github/workflows/harness.yml))와 위험 점수 기반 자동 머지([pr-review-lite.yml](.github/workflows/pr-review-lite.yml)) 구조를 정한다. [로컬 훅](.githooks/)은 단순 셸 스크립트로 문서·검사기 테스트를 실행한다.
 - [디자인](docs/DESIGN.md), [보안](docs/SECURITY.md), [용어](docs/GLOSSARY.md)는 해당 문제가 생길 때 함께 읽는다.

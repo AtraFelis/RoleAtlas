@@ -1,33 +1,3 @@
 #!/bin/sh
 set -eu
-resolve_node() {
-  if command -v node >/dev/null 2>&1; then
-    command -v node
-    return 0
-  fi
-  nvm_dir="${NVM_DIR:-$HOME/.nvm}"
-  if [ -r "$nvm_dir/alias/default" ]; then
-    default_ver=$(tr -d '\r\n' < "$nvm_dir/alias/default")
-    case "$default_ver" in
-      v*)
-        if [ -x "$nvm_dir/versions/node/$default_ver/bin/node" ]; then
-          printf '%s\n' "$nvm_dir/versions/node/$default_ver/bin/node"
-          return 0
-        fi
-        ;;
-    esac
-  fi
-  found=""
-  for candidate in "$nvm_dir/versions/node"/*/bin/node "$HOME/.volta/bin/node" "$HOME/.fnm/current/bin/node" /usr/local/bin/node /opt/homebrew/bin/node; do
-    if [ -x "$candidate" ]; then
-      found="$candidate"
-    fi
-  done
-  [ -n "$found" ] && printf '%s\n' "$found"
-}
-NODE=$(resolve_node || true)
-if [ -z "$NODE" ]; then
-  echo "Git 훅 오류: node를 찾을 수 없습니다. PATH 또는 nvm 설정을 확인하세요." >&2
-  exit 1
-fi
-exec "$NODE" scripts/run-hook.mjs pre-commit
+node scripts/check-docs.mjs

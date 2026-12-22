@@ -16,7 +16,7 @@ description: RoleAtlas의 문서·코드·DB·배치 변경 후 결정론적 검
 ## PR 위험 등급 확인
 
 - `risk:low` / `risk:medium` (0–69점): 필수 CI 통과 시 `pr-review-lite`가 자동 머지한다.
-- `risk:high` (70–100점): `scripts/`, `.githooks/`, `.github/`(PR 양식 제외), 보안·비밀값, DB 마이그레이션, `collector`/`dedup`/`extraction`/`llm`, Gradle CI 도입 전까지의 `backend/` 전체는 직접 확인 후 병합한다.
+- `risk:high` (70–100점): `scripts/`, `.githooks/`, `.github/`(PR 양식 제외), 보안·비밀값, `backend/src/main/resources/db/migration/`, `backend/src/main/java/com/roleatlas/{collector,dedup,extraction,llm}/` 변경은 직접 확인 후 병합한다. 일반 `backend/` 변경은 CI(`./gradlew test`) 통과 시 자동 머지된다.
 
 ## 완료 보고
 

@@ -53,5 +53,5 @@ cd backend && ./gradlew test --no-daemon
 - 통계 변경 시 중복 처리, 분모와 근거 건수를 대조한다. 기존 테스트로 놓치는 위험은 재현 사례로 추가한다.
 - 실제로 검증한 결과와 실행하지 못한 사항을 구분해 보고한다.
 - **PR 자동 머지 게이트 (`pr-review-lite`)**:
-  - **저·중 위험 (`risk:low` / `risk:medium`, 0–69점)**: 일반 문서, 정책 문서, 테스트, 일반 프런트·설정 코드는 필수 CI 통과 시 Actions가 자동 머지한다.
-  - **고위험 (`risk:high`, 70–100점)**: 하네스(`scripts/`, `.githooks/`, `.github/`[PR 양식 제외]), 보안·비밀값, DB 마이그레이션, `collector`/`dedup`/`extraction`/`llm`, 그리고 Gradle CI 도입 전까지 `backend/` 전체는 라벨과 보류 표만 남기고 사용자가 직접 확인 후 병합한다.
+  - **저·중 위험 (`risk:low` / `risk:medium`, 0–69점)**: 일반 문서, 정책 문서, 테스트, 일반 백엔드·프런트·설정 코드는 필수 CI(문서·하네스·Gradle 테스트) 통과 시 Actions가 자동 머지한다.
+  - **고위험 (`risk:high`, 70–100점)**: 하네스(`scripts/`, `.githooks/`, `.github/`[PR 양식 제외]), 보안·비밀값, DB 마이그레이션(`db/migration/`), 핵심 백엔드 도메인(`collector/`, `dedup/`, `extraction/`, `llm/`)은 라벨과 보류 표만 남기고 사용자가 직접 확인 후 병합한다.
