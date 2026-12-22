@@ -24,7 +24,7 @@ handoff.md
 *.iml
 *.ipr
 *.iws
-.vscode/
+.vscode/*
 !.vscode/extensions.json
 .eclipse/
 .classpath

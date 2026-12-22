@@ -134,6 +134,8 @@ test('하네스·CI·보안·Flyway·핵심 수집/중복/LLM 경로와 이름 �
     'backend/src/main/java/com/roleatlas/extraction/LlmClient.java',
     'backend/SecurityConfig.java',
     '.env.example',
+    '.envrc',
+    'backend/.envrc',
     'certs/server.pem',
   ]) {
     const input = sample({}, 'README.md');
@@ -162,16 +164,26 @@ test('하네스·CI·보안·Flyway·핵심 수집/중복/LLM 경로와 이름 �
   assert.equal(isHighRiskCode(missingPrev.files), true);
   blocked(missingPrev);
 
-  // Mixing general docs, PR template (policy-doc under .github/), and normal app code must not trigger high-risk code gate.
-  const mixedNormal = sample({}, 'README.md');
-  mixedNormal.files.push(
-    { filename: '.github/pull_request_template.md', status: 'modified' },
-    { filename: 'frontend/src/App.tsx', status: 'modified' },
-  );
-  mixedNormal.pr.changed_files = 3;
-  mixedNormal.reviews = [];
-  assert.equal(isHighRiskCode(mixedNormal.files), false);
-  assert.deepEqual(evaluate(mixedNormal, policy), []);
+  // Mixing policy docs and normal app code skips independent review, but preserves policy-doc user approval.
+  for (const policyPath of ['AGENTS.md', '.github/pull_request_template.md']) {
+    const mixedPolicy = sample({}, 'README.md');
+    mixedPolicy.files.push(
+      { filename: policyPath, status: 'modified' },
+      { filename: 'frontend/src/App.tsx', status: 'modified' },
+    );
+    mixedPolicy.pr.changed_files = 3;
+    mixedPolicy.reviews = [];
+    assert.equal(isHighRiskCode(mixedPolicy.files), false, policyPath);
+    blocked(mixedPolicy);
+    mixedPolicy.reviews = [review(3, { base, verdict: 'approve-merge' })];
+    assert.deepEqual(evaluate(mixedPolicy, policy), [], policyPath);
+
+    const soloMixed = soloCase('frontend/src/App.tsx');
+    soloMixed.input.files.push({ filename: policyPath, status: 'modified' });
+    soloMixed.input.pr.changed_files = 2;
+    assert.ok(checkPullRequest('9', soloMixed.run, {}).length, policyPath);
+    assert.deepEqual(checkPullRequest('9', soloMixed.run, { approval: soloMixed.approval }), [], policyPath);
+  }
 });
 
 test('검사 누락, 실패, 실행 중, 다른 PR 또는 커밋과 일부 목록만 가져온 경우에는 보류한다', () => {

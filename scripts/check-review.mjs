@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { classifyFiles } from './change-scope.mjs';
+import { classifyFiles, classifyPath } from './change-scope.mjs';
 
 // Only a separately approved policy change in the trusted checkout may populate these IDs.
 const trust = { reviewers: [], users: [] };
@@ -11,7 +11,7 @@ const repository = 'AtraFelis/RoleAtlas';
 const sha = value => typeof value === 'string' && /^[a-f0-9]{40}$/.test(value);
 const text = value => typeof value === 'string' && value.trim().length > 0;
 const PROTECTED_CODE = /^(?:scripts\/|\.githooks\/|\.github\/(?!pull_request_template\.md$))/;
-const SENSITIVE_CODE = /(?:^|\/)\.env(?:\.|$)|\.(?:pem|key|p12|pfx|jks|crt|cer|keystore)$|(?:auth|oauth|oidc|jwt|security|secret|credential|password|passwd|apikey|api[_-]?key|csrf|cors|crypto|cipher|rbac)/i;
+const SENSITIVE_CODE = /(?:^|\/)\.env|\.(?:pem|key|p12|pfx|jks|crt|cer|keystore)$|(?:auth|oauth|oidc|jwt|security|secret|credential|password|passwd|apikey|api[_-]?key|csrf|cors|crypto|cipher|rbac)/i;
 const HIGH_RISK_DATA_CODE = /(?:^|\/)(?:db\/migration\/|V\d+__[^/]+\.sql$)|^backend\/src\/main\/java\/com\/roleatlas\/(?:collector|dedup|extraction|llm)\//i;
 
 function evidence(review) {
@@ -55,23 +55,23 @@ export function isHighRiskCode(files) {
 }
 
 // Manual reconciliation only. A record is not proof of a human decision or of a session.
-function checkSolo({ actor, record }, pr, files, tier, highRisk, errors) {
+function checkSolo({ actor, record }, pr, files, highRisk, needsUserApproval, errors) {
   const owner = user => user?.type === 'User' && user.id === soloOwner;
   if (!owner(actor) || !owner(pr.user) || !owner(pr.base.repo?.owner) ||
       pr.base.repo.full_name !== repository || pr.head.repo?.full_name !== repository) {
     errors.push('1인 운영은 저장소 소유자 본인의 동일 저장소 PR에서만 사용 가능');
   }
-  if (tier === 'docs-only' || (tier === 'code' && !highRisk)) return;
+  if (!needsUserApproval) return;
   const matches = item => item?.number === pr.number && item.base === pr.base.sha && item.head === pr.head.sha;
   const { review, approval } = record ?? {};
   const approvalOk = matches(approval) && approval.verdict === 'approve-merge' && text(approval.source);
-  if (tier === 'code' && highRisk && (!matches(review) || !independent(review, pr.base.sha))) {
+  if (highRisk && (!matches(review) || !independent(review, pr.base.sha))) {
     errors.push('고위험 실행 코드 변경에 대한 동일 PR·최신 커밋 별도 세션 검토 원본 확인 필요');
   }
   if (!approvalOk) {
-    errors.push(tier === 'policy-doc'
-      ? '정책 문서 변경에 사용자 검토 승인과 원본 출처 필요'
-      : '고위험 실행 코드 변경에 사용자 병합 승인과 원본 출처 필요');
+    errors.push(highRisk
+      ? '고위험 실행 코드 변경에 사용자 병합 승인과 원본 출처 필요'
+      : '정책 문서 변경에 사용자 검토 승인과 원본 출처 필요');
   }
 }
 
@@ -92,8 +92,11 @@ export function evaluate({ pr, files, reviews, workflow, required }, policy = tr
     errors.push('최신 PR 워크플로와 원격 필수 검사 통과 필요');
   }
 
-  const tier = classifyFiles(changedPaths(files));
+  const paths = changedPaths(files);
+  const tier = classifyFiles(paths);
   const highRisk = tier === 'code' && isHighRiskCode(files);
+  const hasPolicyDoc = paths.some(path => classifyPath(path) === 'policy-doc');
+  const needsUserApproval = tier === 'policy-doc' || hasPolicyDoc || highRisk;
 
   // GitHub returns reviews in chronological order. A draft cannot replace a submitted verdict.
   const latest = new Map();
@@ -140,21 +143,21 @@ export function evaluate({ pr, files, reviews, workflow, required }, policy = tr
     approved.push({ id, record });
   }
   if (solo) {
-    checkSolo(solo, pr, files, tier, highRisk, errors);
+    checkSolo(solo, pr, files, highRisk, needsUserApproval, errors);
     return errors;
   }
-  if (tier === 'docs-only' || (tier === 'code' && !highRisk)) return errors;
+  if (!needsUserApproval) return errors;
   const userApprovals = approved.filter(({ id, record }) => policy.users.includes(id) &&
     !policy.reviewers.includes(id) && record?.base === base && record.verdict === 'approve-merge');
-  if (tier === 'code' && highRisk) {
+  if (highRisk) {
     const reviewers = approved.filter(({ id, record }) =>
       policy.reviewers.includes(id) && independent(record, base));
     if (!reviewers.length) errors.push('신뢰하는 독립 리뷰어의 최신 커밋 원본 세션 확인 필요');
   }
   if (!userApprovals.length) {
-    errors.push(tier === 'policy-doc'
-      ? '정책 문서 변경에 사용자 검토 승인 필요'
-      : '고위험 실행 코드 변경에 사용자 병합 승인 필요');
+    errors.push(highRisk
+      ? '고위험 실행 코드 변경에 사용자 병합 승인 필요'
+      : '정책 문서 변경에 사용자 검토 승인 필요');
   }
   return errors;
 }
