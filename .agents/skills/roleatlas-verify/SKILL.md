@@ -5,7 +5,7 @@ description: RoleAtlas의 문서·코드·DB·배치 변경 후 결정론적 검
 
 # 결과 검증
 
-[작업 지침](../../../AGENTS.md)과 [검증과 병합 기준](../../../docs/QUALITY.md#검증과-병합)에서 변경 범위에 해당하는 검사만 고른다.
+[작업 지침](../../../AGENTS.md)과 [REVIEW.md](../../../REVIEW.md)에서 변경 범위에 해당하는 검사만 고른다.
 
 ## 검증 명령 (변경 범위에 따라 선택)
 
@@ -13,11 +13,10 @@ description: RoleAtlas의 문서·코드·DB·배치 변경 후 결정론적 검
 - **하네스 스크립트·훅 변경**(`scripts/`, `.githooks/`): `node --test scripts/*.test.mjs`
 - **백엔드 변경**(`backend/`): Gradle 빌드·테스트(실패 시 실패 테스트명과 핵심 원인 라인만 요약한다).
 
-## 리뷰·승인 대조
+## PR 위험 등급 확인
 
-- **일반 문서(`docs-only`) · 일반 실행 코드(`code`)**: 필수 검사·CI 통과와 차단 리뷰 없음 중심으로 확인한다.
-- **정책·하네스 문서(`policy-doc`)**: PR·CI 통과와 사용자 검토 승인 1단계를 확인한다.
-- **고위험 실행 코드**(하네스·훅·CI·판정기, 보안·인증·비밀값, Flyway DB 마이그레이션, 핵심 수집·중복·LLM 추출): 착수 승인 여부(하네스·핵심 구조), CI, `chatgpt-codex-connector` 리뷰, 별도 세션 교차 모델 독립 리뷰, 사용자 병합 승인을 모두 확인한다.
+- `risk:low` / `risk:medium` (0–69점): 필수 CI 통과 시 `pr-review-lite`가 자동 머지한다.
+- `risk:high` (70–100점): `scripts/`, `.githooks/`, `.github/`(PR 양식 제외), 보안·비밀값, DB 마이그레이션, `collector`/`dedup`/`extraction`/`llm`, Gradle CI 도입 전까지의 `backend/` 전체는 직접 확인 후 병합한다.
 
 ## 완료 보고
 

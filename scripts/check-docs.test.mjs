@@ -20,7 +20,7 @@ function fixture() {
   for (const name of [
     'intents/README', 'specs/README', 'design-docs/README', 'decisions/README',
     'exec-plans/README', 'exec-plans/active/README', 'exec-plans/completed/README',
-    'DESIGN', 'QUALITY', 'SECURITY', 'GLOSSARY',
+    'DESIGN', 'SECURITY', 'GLOSSARY',
   ]) {
     docs.set('docs/' + name + '.md', '# ' + name);
   }

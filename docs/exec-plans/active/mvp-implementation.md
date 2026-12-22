@@ -4,7 +4,7 @@
 
 제외 범위: `INT-009`(경력·민간/공공 필터 및 알리오 연동), `INT-011`~`INT-016`(추이·연관·비교·로그인/개인 역량 분석 등), Next.js SSR, `Spring Batch`, Python 분리 워커, 자동 유료 LLM 폴백 및 자동 Ollama 전환, 미확인 출처의 원문 문장·본문 DB 영구 저장.
 
-완료 조건: 각 단계별 PR이 변경 등급별 검증 기준([QUALITY.md](../../QUALITY.md#검증과-병합) — 고위험 경로만 독립 리뷰·`chatgpt-codex-connector`·사용자 병합 승인)과 Gradle/프런트 테스트·CI를 통과해 `main`에 반영되고, Docker Compose 환경에서 공개 ATS 3종 수집 → 멀티 LLM 추출 → 6개월 수요 집계 → 무로그인 대시보드·근거 1:1 조회가 종단 동작한다.
+완료 조건: 각 단계별 PR이 [REVIEW.md](../../../REVIEW.md)의 위험 점수·CI 기준과 Gradle/프런트 테스트를 통과해 `main`에 반영되고, Docker Compose 환경에서 공개 ATS 3종 수집 → 멀티 LLM 추출 → 6개월 수요 집계 → 무로그인 대시보드·근거 1:1 조회가 종단 동작한다.
 
 ## 사전 확인 (2026-12-16 KST 완료)
 
@@ -59,7 +59,7 @@
 
 ## 다음 작업자에게
 
-- Phase 2(`feat/phase2-llm-extraction-aggregation`) 구현과 로컬 자동 검증(33/33)이 완료되었다. 다음 단계는 PR 생성·필수 CI·`chatgpt-codex-connector`·독립 리뷰·사용자 병합 승인(Phase 2 LLM 추출 경로는 고위험) 후 `main` 병합이며, 필요 시 로컬에서 외부 26개사 라이브 ATS 수집 1회 및 공고 20~30건 LLM 샘플 평가를 진행한다.
-- 변경 등급 및 리뷰 기준은 2026-12-22 경량화된 [검증과 병합 기준](../../QUALITY.md#검증과-병합)을 따른다. Phase 2의 `extraction`/`llm`·Flyway 변경은 고위험 경로로 독립 리뷰·`chatgpt-codex-connector`·사용자 병합 승인이 필요하며, 일반 조회 API·프런트엔드·테스트 코드는 CI 통과로 병합한다.
+- Phase 2(`PR B`, `#28`, `5ad0a04`)가 `main`에 병합되었다. 다음 단계는 **Phase 3**(`GET /api/v1/...` 무로그인 조회 REST API) 구현이며, 필요 시 로컬에서 외부 26개사 라이브 ATS 수집 1회 및 공고 20~30건 LLM 샘플 평가를 진행한다.
+- 변경 등급 및 자동 머지 기준은 [REVIEW.md](../../../REVIEW.md)와 [하네스 운영 기준](../../harness.md)을 따른다. Gradle CI 도입 전까지는 `backend/` 전체가 `risk:high`(수동 병합)로 분류된다.
 - 아직 실제 외부 26개사 라이브 ATS 호출과 `docker compose up` 전체 컨테이너 기동은 수행하지 않았으므로(단위/목 서버 + Testcontainers PostgreSQL까지만 검증), Phase 2 이후 통합 검증에서 확인한다.
 - 외부 공개 배포 전까지 공개 ATS 3종 제3자 재사용 약관 확인, 기본 LLM 공급자(20~30건 샘플 평가), 호스팅 서버 벤더 선정을 마무리한다.

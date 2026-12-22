@@ -25,7 +25,7 @@ node scripts/check-docs.mjs
 node --test scripts/*.test.mjs
 ```
 
-첫 명령은 문서·링크·스킬 연결을 검사하고, 두 번째 명령은 하네스 스크립트 테스트를 실행한다. [검사 범위와 병합 기준](docs/QUALITY.md)을 참고한다.
+첫 명령은 문서·링크·스킬 연결을 검사하고, 두 번째 명령은 하네스 스크립트 테스트를 실행한다. [PR 리뷰 규칙과 자동 머지 기준](REVIEW.md)과 [하네스 운영 기준](docs/harness.md)을 참고한다.
 
 ## 작업을 이어갈 때
 
