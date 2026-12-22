@@ -1,6 +1,6 @@
 # 하네스 검증과 자동 머지 설계
 
-2026-12-22 `pr-review-lite` 전환과 구버전 잔재 정리에 따라 `check-review.mjs`, `change-scope.mjs`, `hooks.mjs`/`run-hook.mjs`를 제거하고 **결정론적 CI(문서·하네스·Gradle 테스트) + 위험 점수 기반 자동 머지** 구조로 단순화했다.
+2026-12-22 전환에 따라 **결정론적 CI(문서·하네스·Gradle 테스트) + 공식 Gemini API 동기 리뷰 + 위험 점수 기반 자동 머지** 단일 게이트 구조로 운영한다.
 
 ## 문서 검증
 
@@ -18,8 +18,10 @@
 | --- | --- |
 | 커밋 전 (로컬 훅) | [.githooks/pre-commit](../../.githooks/pre-commit)이 `node scripts/check-docs.mjs`를 실행한다. |
 | 푸시 전 (로컬 훅) | [.githooks/pre-push](../../.githooks/pre-push)가 `node scripts/check-docs.mjs`와 `node --test scripts/*.test.mjs`를 실행한다. |
-| PR과 푸시 (CI) | [harness.yml](../../.github/workflows/harness.yml)이 읽기 권한으로 문서·하네스 테스트(`RoleAtlas verification`)와 Java 21 + Gradle/Testcontainers 테스트(`Backend verification`)를 실행한다. |
-| PR 리뷰·머지 게이트 | [pr-review-lite.yml](../../.github/workflows/pr-review-lite.yml)이 신뢰 커밋(`github.workflow_sha`)의 [review.py](../../.github/pr-review-lite/review.py)로 위험 점수와 라벨을 붙이고, CI가 모두 통과한 저·중 위험(`0–69점`) PR을 자동 머지한다. |
+| PR과 푸시 (CI) | [harness.yml](../../.github/workflows/harness.yml)이 읽기 권한으로 문서·하네스·리뷰 점수 회귀 테스트(`RoleAtlas verification`)와 Java 21 + Gradle/Testcontainers 테스트(`Backend verification`)를 실행한다. |
+| PR 리뷰·머지 게이트 | [pr-review-lite.yml](../../.github/workflows/pr-review-lite.yml)이 동일 저장소 PR에 대해 [review.py](../../.github/pr-review-lite/review.py)로 위험 점수와 라벨을 붙이고, 비밀값 패치를 제외한 diff를 공식 Gemini API(`PR_REVIEW_GEMINI_API_KEY`)로 동기 리뷰(`risk:low` 생략, `risk:medium` → `gemini-helium`, `risk:high` → `gemini-4-neon`)한다. `risk:low`/`risk:medium`에서 필수 CI가 통과하고 `blocking`·`red`가 없으면 자동 머지한다. |
+
+`herdr` 오케스트레이터는 `구현 → PR → (Actions CI + Gemini 동기 리뷰) → 자동 머지 → 다음 작업` 흐름으로 연속 진행하며, `risk:high` 또는 `blocking` 지적·API 보류 시에만 중단하고 사용자 확인을 받는다.
 
 ## 제품 개발 단계별 검증
 
