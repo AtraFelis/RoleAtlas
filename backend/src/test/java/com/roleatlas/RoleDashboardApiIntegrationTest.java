@@ -43,6 +43,7 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -444,6 +445,12 @@ class RoleDashboardApiIntegrationTest extends PostgresIntegrationTestBase {
         mockMvc.perform(get("/api/v1/roles/BACKEND/items/{skillId}/evidence", javaSkill.getId()).param("size", "51"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code", is("INVALID_REQUEST")));
+
+        // 405 unsupported HTTP method on read-only route
+        mockMvc.perform(post("/api/v1/roles"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(jsonPath("$.code", is("METHOD_NOT_ALLOWED")))
+                .andExpect(jsonPath("$.status", is(405)));
     }
 
     private void seedCompanySource(Instant lastFetchedAt) {
