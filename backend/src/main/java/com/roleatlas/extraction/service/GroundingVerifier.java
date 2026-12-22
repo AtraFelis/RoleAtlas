@@ -12,7 +12,10 @@ import java.util.regex.Pattern;
 public class GroundingVerifier {
 
     private static final Pattern WHITESPACE_AND_BULLETS = Pattern.compile("[\\s•·▪◦●\\-*_>`\"'“”‘’]+");
-    private static final Pattern TRAILING_PUNCT = Pattern.compile("[.,;:!?()\\[\\]{}]+");
+    // Strip punctuation except technical symbol characters (+, #, .) preserved inside tokens like C++, C#, Node.js.
+    private static final Pattern NON_TECH_PUNCT = Pattern.compile("[,;:!?()\\[\\]{}]+");
+    private static final Pattern EDGE_DOT = Pattern.compile("(?:^\\.+|\\.+$)");
+    private static final Pattern SENTENCE_SPLIT = Pattern.compile("[\\r\\n]+|(?<=[.!?])\\s+");
 
     private static final Pattern TEAM_INTRO_PATTERN = Pattern.compile(
             "(?i)(?:저희|우리)\\s*(?:팀|회사|조직|파트|스쿼드)(?:은|는|이|에서).*(?:운영|사용|활용|구축|채택)(?:합니다|하고\\s*있습니다|중입니다|중이에요|해요)"
@@ -29,10 +32,11 @@ public class GroundingVerifier {
             return List.of();
         }
         String normalizedBody = normalizeForMatch(maskedBody);
+        String[] rawSentences = SENTENCE_SPLIT.split(maskedBody);
         List<ExtractedRequirementItem> verified = new ArrayList<>();
 
         for (ExtractedRequirementItem item : items) {
-            if (isGrounded(item, normalizedBody)) {
+            if (isGrounded(item, normalizedBody, rawSentences)) {
                 verified.add(item);
             }
         }
@@ -40,6 +44,10 @@ public class GroundingVerifier {
     }
 
     public boolean isGrounded(ExtractedRequirementItem item, String normalizedBody) {
+        return isGrounded(item, normalizedBody, new String[0]);
+    }
+
+    private boolean isGrounded(ExtractedRequirementItem item, String normalizedBody, String[] rawSentences) {
         if (item == null || normalizedBody == null || normalizedBody.isBlank()) {
             return false;
         }
@@ -60,19 +68,81 @@ public class GroundingVerifier {
             return false;
         }
 
-        String normalizedOriginal = normalizeForMatch(item.originalSpelling());
-        String normalizedSkill = normalizeForMatch(item.skillName());
-
-        boolean originalPresent = !normalizedOriginal.isEmpty() && normalizedBody.contains(normalizedOriginal);
-        boolean skillPresent = !normalizedSkill.isEmpty() && normalizedBody.contains(normalizedSkill);
-        if (!originalPresent && !skillPresent) {
+        // Check surrounding sentence(s) in raw body so a short quote like "Kubernetes"
+        // cannot bypass the team-intro filter when the containing sentence is purely descriptive.
+        if (rawSentences.length > 0 && allContainingSentencesAreTeamIntro(normalizedQuote, rawSentences)) {
             return false;
         }
 
-        // Ensure the cited term actually appears inside the cited evidence quote as well.
-        boolean originalInQuote = !normalizedOriginal.isEmpty() && normalizedQuote.contains(normalizedOriginal);
-        boolean skillInQuote = !normalizedSkill.isEmpty() && normalizedQuote.contains(normalizedSkill);
-        return originalInQuote || skillInQuote;
+        String normalizedOriginal = normalizeForMatch(item.originalSpelling());
+        if (normalizedOriginal.isEmpty()) {
+            return false;
+        }
+
+        // Ground the verbatim originalSpelling with boundary checks in both the body and the evidence quote.
+        // Prevents substring false positives like "Java" matching "JavaScript" or "C" matching "C++".
+        return containsTermWithBoundaries(normalizedBody, normalizedOriginal)
+                && containsTermWithBoundaries(normalizedQuote, normalizedOriginal);
+    }
+
+    public boolean containsTermWithBoundaries(String normalizedHaystack, String normalizedNeedle) {
+        if (normalizedHaystack == null || normalizedNeedle == null
+                || normalizedHaystack.isEmpty() || normalizedNeedle.isEmpty()) {
+            return false;
+        }
+        int fromIndex = 0;
+        while (fromIndex <= normalizedHaystack.length() - normalizedNeedle.length()) {
+            int idx = normalizedHaystack.indexOf(normalizedNeedle, fromIndex);
+            if (idx < 0) {
+                return false;
+            }
+            boolean leftOk = isLeftBoundary(normalizedHaystack, normalizedNeedle, idx);
+            boolean rightOk = isRightBoundary(normalizedHaystack, normalizedNeedle, idx + normalizedNeedle.length());
+            if (leftOk && rightOk) {
+                return true;
+            }
+            fromIndex = idx + 1;
+        }
+        return false;
+    }
+
+    private boolean isLeftBoundary(String haystack, String needle, int startIdx) {
+        if (startIdx == 0 || !isAsciiWordChar(needle.charAt(0))) {
+            return true;
+        }
+        char prev = haystack.charAt(startIdx - 1);
+        return !isAsciiWordChar(prev);
+    }
+
+    private boolean isRightBoundary(String haystack, String needle, int endIdx) {
+        if (endIdx >= haystack.length() || !isAsciiWordChar(needle.charAt(needle.length() - 1))) {
+            return true;
+        }
+        char next = haystack.charAt(endIdx);
+        // Reject "java" in "javascript" and "c" in "c++"/"c#"; allow Korean particles like "java를", "java경험".
+        return !isAsciiWordChar(next) && next != '+' && next != '#';
+    }
+
+    private boolean isAsciiWordChar(char c) {
+        return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_';
+    }
+
+    private boolean allContainingSentencesAreTeamIntro(String normalizedQuote, String[] rawSentences) {
+        int matchedSentences = 0;
+        int teamIntroSentences = 0;
+        for (String sentence : rawSentences) {
+            if (sentence == null || sentence.isBlank()) {
+                continue;
+            }
+            String normSentence = normalizeForMatch(sentence);
+            if (containsTermWithBoundaries(normSentence, normalizedQuote) || normSentence.contains(normalizedQuote)) {
+                matchedSentences++;
+                if (isTeamOrCompanyIntroOnly(sentence)) {
+                    teamIntroSentences++;
+                }
+            }
+        }
+        return matchedSentences > 0 && matchedSentences == teamIntroSentences;
     }
 
     public boolean isTeamOrCompanyIntroOnly(String quote) {
@@ -89,7 +159,19 @@ public class GroundingVerifier {
         }
         String lower = text.toLowerCase(Locale.ROOT);
         String collapsed = WHITESPACE_AND_BULLETS.matcher(lower).replaceAll(" ");
-        return TRAILING_PUNCT.matcher(collapsed).replaceAll(" ").replaceAll("\\s+", " ").trim();
+        String stripped = NON_TECH_PUNCT.matcher(collapsed).replaceAll(" ").replaceAll("\\s+", " ").trim();
+        String[] tokens = stripped.split(" ");
+        StringBuilder sb = new StringBuilder();
+        for (String token : tokens) {
+            String cleaned = EDGE_DOT.matcher(token).replaceAll("");
+            if (!cleaned.isEmpty()) {
+                if (!sb.isEmpty()) {
+                    sb.append(' ');
+                }
+                sb.append(cleaned);
+            }
+        }
+        return sb.toString();
     }
 
     private boolean isBlank(String s) {

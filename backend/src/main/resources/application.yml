@@ -43,6 +43,7 @@ spring:
     openai:
       api-key: ${ROLEATLAS_OPENAI_API_KEY:${OPENAI_API_KEY:}}
       base-url: ${ROLEATLAS_OPENAI_BASE_URL:https://api.openai.com}
+      timeout: ${ROLEATLAS_LLM_TIMEOUT_MS:60000}ms
       max-retries: 0
       chat:
         max-retries: 0
@@ -51,6 +52,7 @@ spring:
     anthropic:
       api-key: ${ROLEATLAS_ANTHROPIC_API_KEY:${ANTHROPIC_API_KEY:}}
       base-url: ${ROLEATLAS_ANTHROPIC_BASE_URL:https://api.anthropic.com}
+      timeout: ${ROLEATLAS_LLM_TIMEOUT_MS:60000}ms
       max-retries: 0
       chat:
         model: ${ROLEATLAS_ANTHROPIC_MODEL:claude-haiku-4-5}

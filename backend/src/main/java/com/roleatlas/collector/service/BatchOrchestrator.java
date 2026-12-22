@@ -20,6 +20,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Clock;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 
 @Service
 public class BatchOrchestrator {
@@ -76,15 +77,15 @@ public class BatchOrchestrator {
                 }
                 run = batchRunRepository.save(run);
                 int fetchedCount = 0;
-                int extractedCount = 0;
+                AtomicInteger extractedCounter = new AtomicInteger(0);
 
                 try {
                     CollectionRunResult collectionResult = atsCollectorService.collectAllEnabledBoards();
                     fetchedCount = collectionResult.koreaStored();
 
                     ExtractionRunResult extractionResult = llmExtractionOrchestrator
-                            .extractPendingPostings(collectionResult.inMemoryMaskedBodiesByPostingId());
-                    extractedCount = extractionResult.extractedCount();
+                            .extractPendingPostings(collectionResult.inMemoryMaskedBodiesByPostingId(), extractedCounter);
+                    int extractedCount = extractionResult.extractedCount();
 
                     // Always recompute snapshots so partially extracted postings before a 429 pause are reflected safely.
                     aggregationService.recomputeSnapshots(clock.instant());
@@ -124,7 +125,17 @@ public class BatchOrchestrator {
                     }
                     return Optional.of(run);
                 } catch (Exception ex) {
-                    run.markFailed(fetchedCount, extractedCount, sanitizeFailureReason(ex), clock.instant());
+                    int committedExtracted = extractedCounter.get();
+                    if (committedExtracted > 0) {
+                        try {
+                            aggregationService.recomputeSnapshots(clock.instant());
+                        } catch (Exception aggEx) {
+                            ex.addSuppressed(aggEx);
+                            log.error("Failed to recompute snapshots after batch error on run {}: {}",
+                                    run.getId(), aggEx.getMessage(), aggEx);
+                        }
+                    }
+                    run.markFailed(fetchedCount, committedExtracted, sanitizeFailureReason(ex), clock.instant());
                     try {
                         batchRunRepository.save(run);
                     } catch (Exception saveEx) {

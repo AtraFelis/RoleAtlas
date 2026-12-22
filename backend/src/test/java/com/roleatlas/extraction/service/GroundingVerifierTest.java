@@ -30,6 +30,8 @@ class GroundingVerifierTest {
                 new ExtractedRequirementItem("TECH_STACK", "REQUIRED", "Kafka", "Kafka", "Kafka 운영 경험", true),
                 // Pure Korean team intro without requirement context
                 new ExtractedRequirementItem("TECH_STACK", "UNSPECIFIED", "Kubernetes", "Kubernetes", "저희 팀은 Kubernetes를 운영합니다.", true),
+                // Short quote trying to bypass team-intro detection
+                new ExtractedRequirementItem("TECH_STACK", "UNSPECIFIED", "Kubernetes", "Kubernetes", "Kubernetes", true),
                 // Pure English team intro without requirement context
                 new ExtractedRequirementItem("TECH_STACK", "UNSPECIFIED", "GraphQL", "GraphQL", "Our team uses GraphQL internally.", true),
                 // Explicitly flagged non-requirement context
@@ -41,6 +43,28 @@ class GroundingVerifierTest {
         assertThat(verified)
                 .extracting(ExtractedRequirementItem::skillName)
                 .containsExactly("Java", "Docker");
+    }
+
+    @Test
+    void enforcesTermBoundariesAndPreservesTechSymbols() {
+        String body = "자격 요건: JavaScript, C++, Node.js, Next.js, k8s 경험이 필요합니다.";
+        List<ExtractedRequirementItem> candidates = List.of(
+                // Substring false positives must be rejected
+                new ExtractedRequirementItem("TECH_STACK", "REQUIRED", "Java", "Java", "JavaScript, C++, Node.js", true),
+                new ExtractedRequirementItem("TECH_STACK", "REQUIRED", "C", "C", "JavaScript, C++, Node.js", true),
+                // Legitimate exact/symbol/alias terms must pass
+                new ExtractedRequirementItem("TECH_STACK", "REQUIRED", "JavaScript", "JavaScript", "JavaScript, C++", true),
+                new ExtractedRequirementItem("TECH_STACK", "REQUIRED", "C++", "C++", "JavaScript, C++", true),
+                new ExtractedRequirementItem("TECH_STACK", "REQUIRED", "Node.js", "Node.js", "Node.js, Next.js", true),
+                new ExtractedRequirementItem("TECH_STACK", "REQUIRED", "Next.js", "Next.js", "Node.js, Next.js", true),
+                new ExtractedRequirementItem("TECH_STACK", "REQUIRED", "Kubernetes", "k8s", "k8s 경험이 필요합니다", true)
+        );
+
+        List<ExtractedRequirementItem> verified = verifier.verifyAll(candidates, body);
+
+        assertThat(verified)
+                .extracting(ExtractedRequirementItem::originalSpelling)
+                .containsExactly("JavaScript", "C++", "Node.js", "Next.js", "k8s");
     }
 
     @Test

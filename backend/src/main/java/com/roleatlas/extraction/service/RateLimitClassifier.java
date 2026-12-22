@@ -23,7 +23,7 @@ public class RateLimitClassifier {
 
     private static final Pattern RPD_PATTERN = Pattern.compile(
             "(?i)perday|per_day|per\\s+day|generaterequestsperday|requestsperday|\\bdaily\\b|\\brpd\\b"
-                    + "|insufficient_quota|quota\\s+exceeded\\s+for\\s+quota\\s+metric|credit\\s+balance|billing"
+                    + "|insufficient_quota|credit\\s+balance|billing"
     );
 
     private static final Pattern HTTP_429_MESSAGE_PATTERN = Pattern.compile(

@@ -33,6 +33,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -40,7 +41,9 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -146,6 +149,12 @@ class RateLimitAndProviderWiringIntegrationTest extends PostgresIntegrationTestB
         static final AtomicInteger CALLS = new AtomicInteger();
         static final List<String> SEEN_TITLES = new ArrayList<>();
         static volatile boolean FAIL_THIRD_CALL_WITH_RPD = true;
+
+        @Bean
+        @Primary
+        Clock fixedTestClock() {
+            return Clock.fixed(Instant.parse("2026-12-20T03:00:00Z"), ZoneId.of("Asia/Seoul"));
+        }
 
         @Bean
         ChatModel pauseResumeChatModel() {

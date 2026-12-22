@@ -1,5 +1,7 @@
 package com.roleatlas;
 
+import com.google.genai.errors.ApiException;
+import com.roleatlas.collector.service.PiiMaskingService;
 import com.roleatlas.common.AtsType;
 import com.roleatlas.common.CompanyType;
 import com.roleatlas.common.ExtractionStatus;
@@ -9,6 +11,7 @@ import com.roleatlas.common.SeniorityLevel;
 import com.roleatlas.common.SkillItemType;
 import com.roleatlas.extraction.service.ExtractionRunResult;
 import com.roleatlas.extraction.service.LlmExtractionOrchestrator;
+import com.roleatlas.extraction.service.LlmProviderException;
 import com.roleatlas.posting.domain.AtsCompanySource;
 import com.roleatlas.posting.domain.JobPosting;
 import com.roleatlas.posting.domain.JobPostingSource;
@@ -37,8 +40,10 @@ import java.util.Map;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest(properties = {
         "roleatlas.ats.sync-on-startup=false",
@@ -54,11 +59,13 @@ class LlmExtractionPipelineIntegrationTest extends PostgresIntegrationTestBase {
     static class MockChatModelConfig {
         static final Queue<Object> RESPONSES = new ConcurrentLinkedQueue<>();
         static final AtomicInteger CALL_COUNT = new AtomicInteger();
+        static final AtomicReference<String> LAST_PROMPT_CONTENTS = new AtomicReference<>("");
 
         @Bean
         ChatModel testChatModel() {
             return (Prompt prompt) -> {
                 CALL_COUNT.incrementAndGet();
+                LAST_PROMPT_CONTENTS.set(prompt.getContents());
                 Object next = RESPONSES.poll();
                 if (next instanceof RuntimeException ex) {
                     throw ex;
@@ -303,6 +310,91 @@ class LlmExtractionPipelineIntegrationTest extends PostgresIntegrationTestBase {
         JobPosting reloadedGood = jobPostingRepository.findById(goodPosting.getId()).orElseThrow();
         assertThat(reloadedGood.getExtractionStatus()).isEqualTo(ExtractionStatus.EXTRACTED);
         assertThat(reloadedGood.getRoleCategoryCode()).isEqualTo("OTHER");
+    }
+
+    @Test
+    void providerOutageLeavesPostingPendingAndMasksTitleAndDepartmentPii() {
+        Instant now = Instant.parse("2026-12-16T03:00:00Z");
+        atsCompanySourceRepository.save(
+                new AtsCompanySource(AtsType.GREENHOUSE, "prov-gh", "Provider Corp", CompanyType.PRIVATE_PUBLIC_ATS, false, true, now)
+        );
+
+        JobPosting posting = new JobPosting(
+                "prov-key-1", "fp-prov-1", JobDomain.IT, "Provider Corp",
+                "Backend Engineer (문의: hr@provider.kr)", "Platform 010-1234-5678",
+                SeniorityLevel.UNSPECIFIED, CompanyType.PRIVATE_PUBLIC_ATS, "Seoul",
+                "hash-prov-1", now, now
+        );
+        posting = jobPostingRepository.save(posting);
+        jobPostingSourceRepository.save(new JobPostingSource(
+                posting, AtsType.GREENHOUSE, "prov-gh", "prov-1", "https://example.com/prov-1", now
+        ));
+
+        MockChatModelConfig.RESPONSES.add(new ApiException(503, "UNAVAILABLE", "Service temporarily unavailable"));
+        final Long postingId = posting.getId();
+
+        assertThatThrownBy(() -> extractionOrchestrator.extractPendingPostings(
+                Map.of(postingId, "자격 요건: Java 17 및 Spring Boot 경험")
+        )).isInstanceOf(LlmProviderException.class);
+
+        // Must NOT transition to FAILED_SCHEMA on provider/transport errors.
+        JobPosting reloaded = jobPostingRepository.findById(postingId).orElseThrow();
+        assertThat(reloaded.getExtractionStatus()).isEqualTo(ExtractionStatus.PENDING);
+        assertThat(reloaded.getExtractionAttempts()).isZero();
+        assertThat(MockChatModelConfig.CALL_COUNT.get()).isEqualTo(1);
+
+        // Title and department PII must be masked before leaving the application boundary.
+        String sentPrompt = MockChatModelConfig.LAST_PROMPT_CONTENTS.get();
+        assertThat(sentPrompt).doesNotContain("hr@provider.kr");
+        assertThat(sentPrompt).doesNotContain("010-1234-5678");
+        assertThat(sentPrompt).contains(PiiMaskingService.EMAIL_MASK);
+        assertThat(sentPrompt).contains(PiiMaskingService.PHONE_MASK);
+    }
+
+    @Test
+    void rejectsMismatchedCanonicalSkillNameAndAcceptsGroundedAlias() {
+        Instant now = Instant.parse("2026-12-16T03:00:00Z");
+        atsCompanySourceRepository.save(
+                new AtsCompanySource(AtsType.GREENHOUSE, "mm-gh", "Mismatch Corp", CompanyType.PRIVATE_PUBLIC_ATS, false, true, now)
+        );
+        JobPosting posting = createPosting(
+                AtsType.GREENHOUSE, "mm-gh", "mm-1", "Mismatch Corp",
+                "Backend Engineer", JobDomain.IT, "mm-key-1", now
+        );
+
+        String body = "자격 요건: Java 경험 및 k8s 운영 경험이 필요합니다.";
+        MockChatModelConfig.RESPONSES.add("""
+                {
+                  "jobDomain": "IT",
+                  "roleCategoryCode": "BACKEND",
+                  "seniorityLevel": "UNSPECIFIED",
+                  "requirements": [
+                    {
+                      "itemType": "TECH_STACK",
+                      "requirementType": "REQUIRED",
+                      "skillName": "Kubernetes",
+                      "originalSpelling": "Java",
+                      "evidenceQuote": "Java 경험",
+                      "requirementContext": true
+                    },
+                    {
+                      "itemType": "TECH_STACK",
+                      "requirementType": "REQUIRED",
+                      "skillName": "Kubernetes",
+                      "originalSpelling": "k8s",
+                      "evidenceQuote": "k8s 운영 경험",
+                      "requirementContext": true
+                    }
+                  ]
+                }
+                """);
+
+        ExtractionRunResult result = extractionOrchestrator.extractPendingPostings(Map.of(posting.getId(), body));
+        assertThat(result.extractedCount()).isEqualTo(1);
+
+        List<JobRequirement> reqs = jobRequirementRepository.findAllByPostingId(posting.getId());
+        assertThat(reqs).hasSize(1);
+        assertThat(reqs.getFirst().getOriginalSpelling()).isEqualTo("k8s");
     }
 
     private JobPosting createPosting(

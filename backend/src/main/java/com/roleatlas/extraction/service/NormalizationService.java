@@ -10,6 +10,8 @@ import com.roleatlas.posting.domain.Skill;
 import com.roleatlas.posting.domain.SkillAlias;
 import com.roleatlas.posting.repository.SkillAliasRepository;
 import com.roleatlas.posting.repository.SkillRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,6 +28,7 @@ import java.util.regex.Pattern;
 @Service
 public class NormalizationService {
 
+    private static final Logger log = LoggerFactory.getLogger(NormalizationService.class);
     private static final Pattern MULTI_WHITESPACE = Pattern.compile("\\s+");
     // Strip only space-separated version suffixes (e.g. "java 17" -> "java", "spring boot 3.2" -> "spring boot").
     // Never strip attached digits in service/spec names like "ec2", "s3", "es6", "next.js".
@@ -36,27 +39,50 @@ public class NormalizationService {
 
     private final SkillRepository skillRepository;
     private final SkillAliasRepository skillAliasRepository;
+    private final GroundingVerifier groundingVerifier;
 
     public NormalizationService(
             SkillRepository skillRepository,
-            SkillAliasRepository skillAliasRepository
+            SkillAliasRepository skillAliasRepository,
+            GroundingVerifier groundingVerifier
     ) {
         this.skillRepository = skillRepository;
         this.skillAliasRepository = skillAliasRepository;
+        this.groundingVerifier = groundingVerifier;
     }
 
     @Transactional
     public List<NormalizedRequirement> normalizeRequirements(List<ExtractedRequirementItem> verifiedItems) {
+        return normalizeRequirements(verifiedItems, "");
+    }
+
+    @Transactional
+    public List<NormalizedRequirement> normalizeRequirements(
+            List<ExtractedRequirementItem> verifiedItems,
+            String maskedBody
+    ) {
         if (verifiedItems == null || verifiedItems.isEmpty()) {
             return List.of();
         }
 
+        String normalizedBody = groundingVerifier.normalizeForMatch(maskedBody);
         Map<RequirementKey, MergedAccumulator> grouped = new LinkedHashMap<>();
         for (ExtractedRequirementItem item : verifiedItems) {
             SkillItemType requestedType = parseSkillItemType(item.itemType());
             RequirementType reqType = parseRequirementType(item.requirementType());
-            Skill skill = resolveOrCreateSkill(item.skillName(), item.originalSpelling(), requestedType);
-
+            Optional<Skill> skillOpt = resolveOrCreateSkillSafely(
+                    item.skillName(),
+                    item.originalSpelling(),
+                    item.evidenceQuote(),
+                    normalizedBody,
+                    requestedType
+            );
+            if (skillOpt.isEmpty()) {
+                log.debug("Rejected mismatched skill extraction: skillName='{}', originalSpelling='{}'",
+                        item.skillName(), item.originalSpelling());
+                continue;
+            }
+            Skill skill = skillOpt.get();
             RequirementKey key = new RequirementKey(skill.getId(), reqType);
             MergedAccumulator acc = grouped.computeIfAbsent(key, ignored -> new MergedAccumulator(skill, reqType));
             acc.addOriginalSpelling(item.originalSpelling());
@@ -71,41 +97,66 @@ public class NormalizationService {
     }
 
     @Transactional
-    public Skill resolveOrCreateSkill(String rawSkillName, String rawOriginalSpelling, SkillItemType requestedType) {
-        String skillDisplay = cleanDisplay(rawSkillName, rawOriginalSpelling);
+    public Optional<Skill> resolveOrCreateSkillSafely(
+            String rawSkillName,
+            String rawOriginalSpelling,
+            String evidenceQuote,
+            String normalizedBody,
+            SkillItemType requestedType
+    ) {
         String originalDisplay = cleanDisplay(rawOriginalSpelling, rawSkillName);
+        String skillDisplay = cleanDisplay(rawSkillName, rawOriginalSpelling);
 
-        String normalizedSkillKey = normalizeAliasKey(skillDisplay);
         String normalizedOriginalKey = normalizeAliasKey(originalDisplay);
+        String normalizedSkillKey = normalizeAliasKey(skillDisplay);
 
-        // 1) Exact alias lookup (skillName first, then originalSpelling)
-        Optional<Skill> found = findByAliasWithVersionFallback(normalizedSkillKey);
-        if (found.isEmpty() && !normalizedOriginalKey.equals(normalizedSkillKey)) {
-            found = findByAliasWithVersionFallback(normalizedOriginalKey);
-        }
-        if (found.isPresent()) {
-            return found.get();
+        // 1) Prioritize originalSpelling (already grounded in body/quote) to prevent hallucinated skillName poisoning.
+        Optional<Skill> originalMatch = findByAliasWithVersionFallback(normalizedOriginalKey);
+        Optional<Skill> skillMatch = normalizedSkillKey.equals(normalizedOriginalKey)
+                ? originalMatch
+                : findByAliasWithVersionFallback(normalizedSkillKey);
+
+        // Reject explicit contradiction between two known canonical skills (e.g. original="Java", skillName="Kubernetes").
+        if (originalMatch.isPresent() && skillMatch.isPresent()
+                && !originalMatch.get().getId().equals(skillMatch.get().getId())) {
+            return Optional.empty();
         }
 
-        // 2) Case-insensitive canonical name lookup on skills table
-        String canonicalCandidate = stripVersionSuffix(skillDisplay);
+        if (originalMatch.isPresent()) {
+            return originalMatch;
+        }
+
+        // If originalSpelling is unknown in dictionary but skillName resolves to a known skill:
+        // only trust skillName when skillName itself is grounded in quote/body (prevent poisoning).
+        if (skillMatch.isPresent()) {
+            String normQuote = groundingVerifier.normalizeForMatch(evidenceQuote);
+            String normSkill = groundingVerifier.normalizeForMatch(skillDisplay);
+            boolean skillGrounded = !normSkill.isEmpty()
+                    && groundingVerifier.containsTermWithBoundaries(normQuote, normSkill)
+                    && (normalizedBody.isEmpty() || groundingVerifier.containsTermWithBoundaries(normalizedBody, normSkill));
+            return skillGrounded ? skillMatch : Optional.empty();
+        }
+
+        // 2) Neither matched an existing alias: create/find canonical skill anchored on originalSpelling.
+        String canonicalCandidate = stripVersionSuffix(originalDisplay);
         if (canonicalCandidate.isBlank()) {
-            canonicalCandidate = skillDisplay;
+            canonicalCandidate = originalDisplay;
         }
         canonicalCandidate = truncate(canonicalCandidate, MAX_CANONICAL_NAME_LENGTH);
 
+        final String finalCanonical = canonicalCandidate;
         Optional<Skill> existingSkill = skillRepository
-                .findByCanonicalNameIgnoreCaseAndItemType(canonicalCandidate, requestedType);
+                .findByCanonicalNameIgnoreCaseAndItemType(finalCanonical, requestedType);
         Skill skill = existingSkill.orElseGet(() ->
-                skillRepository.save(new Skill(truncate(canonicalCandidateForSave(skillDisplay), MAX_CANONICAL_NAME_LENGTH), requestedType))
+                skillRepository.save(new Skill(finalCanonical, requestedType))
         );
 
-        registerAliasIfAbsent(normalizedSkillKey, skill);
-        String strippedSkillKey = stripVersionSuffix(normalizedSkillKey);
-        if (!strippedSkillKey.equals(normalizedSkillKey)) {
-            registerAliasIfAbsent(strippedSkillKey, skill);
+        registerAliasIfAbsent(normalizedOriginalKey, skill);
+        String strippedOriginalKey = stripVersionSuffix(normalizedOriginalKey);
+        if (!strippedOriginalKey.equals(normalizedOriginalKey)) {
+            registerAliasIfAbsent(strippedOriginalKey, skill);
         }
-        return skill;
+        return Optional.of(skill);
     }
 
     public JobDomain parseJobDomain(String raw, JobDomain fallback) {
@@ -172,11 +223,6 @@ public class NormalizationService {
         if (!skillAliasRepository.existsById(truncatedKey)) {
             skillAliasRepository.save(new SkillAlias(truncatedKey, skill));
         }
-    }
-
-    private String canonicalCandidateForSave(String skillDisplay) {
-        String stripped = stripVersionSuffix(skillDisplay);
-        return stripped.isBlank() ? skillDisplay : stripped;
     }
 
     public String normalizeAliasKey(String value) {

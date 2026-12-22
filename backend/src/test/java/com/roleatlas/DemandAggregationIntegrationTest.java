@@ -115,6 +115,14 @@ class DemandAggregationIntegrationTest extends PostgresIntegrationTestBase {
         jobPostingRepository.save(oldPosting);
         jobRequirementRepository.save(new JobRequirement(oldPosting, k8sSkill, SkillItemType.TECH_STACK, RequirementType.REQUIRED, "Kubernetes", null));
 
+        // Future-dated posting (publishedAt > now) -> must be EXCLUDED from denominator and counts
+        Instant futurePublished = now.plusSeconds(86400);
+        JobPosting futurePosting = saveExtractedPosting(
+                "future-backend", "Future Backend", JobDomain.IT, RoleCategoryCode.BACKEND,
+                SeniorityLevel.EXPERIENCED, futurePublished
+        );
+        jobRequirementRepository.save(new JobRequirement(futurePosting, k8sSkill, SkillItemType.TECH_STACK, RequirementType.REQUIRED, "Kubernetes", null));
+
         // NON_IT extracted posting -> must be EXCLUDED from MVP snapshots
         JobPosting nonIt = saveExtractedPosting(
                 "non-it-1", "Account Executive", JobDomain.NON_IT, RoleCategoryCode.OTHER,

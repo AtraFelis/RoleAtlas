@@ -34,6 +34,15 @@ class RateLimitClassifierTest {
         RateLimitClassifier.Classification rpm = classifier.classify(rpmEx);
         assertThat(rpm.kind()).isEqualTo(RateLimitClassifier.Kind.RPM_RETRYABLE);
         assertThat(rpm.retryAfter()).contains(Duration.ofSeconds(7));
+
+        // Regression: Google RPM metric also uses "Quota exceeded for quota metric ..." wording.
+        ApiException googleRpmQuotaEx = new ApiException(
+                429,
+                "RESOURCE_EXHAUSTED",
+                "Quota exceeded for quota metric 'GenerateRequestsPerMinutePerProjectPerModel-FreeTier'"
+        );
+        assertThat(classifier.classify(googleRpmQuotaEx).kind())
+                .isEqualTo(RateLimitClassifier.Kind.RPM_RETRYABLE);
     }
 
     @Test

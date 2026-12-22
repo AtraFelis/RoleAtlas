@@ -15,6 +15,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 @Service
 public class LlmExtractionOrchestrator {
@@ -45,6 +46,13 @@ public class LlmExtractionOrchestrator {
     }
 
     public ExtractionRunResult extractPendingPostings(Map<Long, String> inMemoryMaskedBodiesByPostingId) {
+        return extractPendingPostings(inMemoryMaskedBodiesByPostingId, new AtomicInteger());
+    }
+
+    public ExtractionRunResult extractPendingPostings(
+            Map<Long, String> inMemoryMaskedBodiesByPostingId,
+            AtomicInteger extractedCounter
+    ) {
         if (!activeLlmDescriptor.enabled()) {
             log.info("LLM extraction skipped: no active LLM provider configured.");
             return ExtractionRunResult.skipped();
@@ -52,7 +60,6 @@ public class LlmExtractionOrchestrator {
 
         List<JobPosting> pendingPostings = jobPostingRepository.findPendingPrioritized(ExtractionStatus.PENDING);
         int attemptedCount = 0;
-        int extractedCount = 0;
         int schemaFailedCount = 0;
         int missingBodySkippedCount = 0;
         boolean madeAnyLlmCall = false;
@@ -77,16 +84,16 @@ public class LlmExtractionOrchestrator {
                 LlmExtractionService.ExtractionOutcome outcome =
                         llmExtractionService.extractAndPersist(posting, maskedBody);
                 if (outcome == LlmExtractionService.ExtractionOutcome.EXTRACTED) {
-                    extractedCount++;
+                    extractedCounter.incrementAndGet();
                 } else {
                     schemaFailedCount++;
                 }
             } catch (RateLimitPausedException pausedEx) {
                 log.warn("Stopping extraction loop immediately due to rate limit (extracted={}, remaining stay PENDING): {}",
-                        extractedCount, pausedEx.getReason());
+                        extractedCounter.get(), pausedEx.getReason());
                 return new ExtractionRunResult(
                         attemptedCount,
-                        extractedCount,
+                        extractedCounter.get(),
                         schemaFailedCount,
                         missingBodySkippedCount,
                         true,
@@ -97,7 +104,7 @@ public class LlmExtractionOrchestrator {
 
         return new ExtractionRunResult(
                 attemptedCount,
-                extractedCount,
+                extractedCounter.get(),
                 schemaFailedCount,
                 missingBodySkippedCount,
                 false,

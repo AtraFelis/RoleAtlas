@@ -1,5 +1,10 @@
 package com.roleatlas.extraction.service;
 
+import com.anthropic.errors.AnthropicServiceException;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.google.genai.errors.ApiException;
+import com.openai.errors.OpenAIServiceException;
+import com.roleatlas.collector.service.PiiMaskingService;
 import com.roleatlas.common.JobDomain;
 import com.roleatlas.common.RoleCategoryCode;
 import com.roleatlas.common.SeniorityLevel;
@@ -18,13 +23,21 @@ import com.roleatlas.posting.repository.JobRequirementRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.retry.NonTransientAiException;
+import org.springframework.ai.retry.TransientAiException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.client.RestClientException;
+import tools.jackson.core.JacksonException;
 
+import java.io.IOException;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 @Service
 public class LlmExtractionService {
@@ -33,6 +46,7 @@ public class LlmExtractionService {
 
     private final LlmClientConfig.ObjectProviderHolder chatClientHolder;
     private final LlmProperties llmProperties;
+    private final PiiMaskingService piiMaskingService;
     private final ExtractionPromptBuilder promptBuilder;
     private final GroundingVerifier groundingVerifier;
     private final RateLimitClassifier rateLimitClassifier;
@@ -47,6 +61,7 @@ public class LlmExtractionService {
     public LlmExtractionService(
             LlmClientConfig.ObjectProviderHolder chatClientHolder,
             LlmProperties llmProperties,
+            PiiMaskingService piiMaskingService,
             ExtractionPromptBuilder promptBuilder,
             GroundingVerifier groundingVerifier,
             RateLimitClassifier rateLimitClassifier,
@@ -60,6 +75,7 @@ public class LlmExtractionService {
     ) {
         this.chatClientHolder = chatClientHolder;
         this.llmProperties = llmProperties;
+        this.piiMaskingService = piiMaskingService;
         this.promptBuilder = promptBuilder;
         this.groundingVerifier = groundingVerifier;
         this.rateLimitClassifier = rateLimitClassifier;
@@ -79,7 +95,10 @@ public class LlmExtractionService {
         }
 
         String systemPrompt = promptBuilder.systemPrompt();
-        String userPrompt = promptBuilder.userPrompt(posting.getOriginalTitle(), posting.getDepartment(), maskedBody);
+        // Mask title and department as well so no PII leaves the boundary via metadata fields.
+        String maskedTitle = piiMaskingService.mask(posting.getOriginalTitle());
+        String maskedDepartment = piiMaskingService.mask(posting.getDepartment());
+        String userPrompt = promptBuilder.userPrompt(maskedTitle, maskedDepartment, maskedBody);
 
         ExtractedJobDto dto = invokeWithControlledRetries(chatClient, posting.getId(), systemPrompt, userPrompt);
         if (dto == null) {
@@ -95,7 +114,8 @@ public class LlmExtractionService {
             JobPosting managed = jobPostingRepository.findById(posting.getId())
                     .orElseThrow(() -> new IllegalStateException("Posting disappeared during extraction: " + posting.getId()));
 
-            List<NormalizationService.NormalizedRequirement> normalized = normalizationService.normalizeRequirements(verifiedItems);
+            List<NormalizationService.NormalizedRequirement> normalized =
+                    normalizationService.normalizeRequirements(verifiedItems, maskedBody);
 
             // Replace existing requirements atomically on extraction / re-extraction.
             jobRequirementRepository.deleteAllByPostingId(managed.getId());
@@ -143,7 +163,9 @@ public class LlmExtractionService {
                         .call()
                         .entity(ExtractedJobDto.class, spec -> spec.useProviderStructuredOutput());
                 if (dto == null) {
-                    throw new IllegalStateException("LLM returned null structured output for posting " + postingId);
+                    throw new EmptyStructuredOutputException(
+                            "LLM returned null structured output for posting " + postingId
+                    );
                 }
                 return dto;
             } catch (RuntimeException ex) {
@@ -169,19 +191,56 @@ public class LlmExtractionService {
                     continue;
                 }
 
-                // Non-429 error (schema / JSON parse / transient empty payload)
-                if (schemaRetries < llmProperties.schemaMaxRetries()) {
-                    log.warn("Schema/extraction failure on posting {} (retry {}/{}): {}",
-                            postingId, schemaRetries + 1, llmProperties.schemaMaxRetries(), ex.getMessage());
-                    schemaRetries++;
-                    continue;
+                if (isSchemaOrParsingFailure(ex)) {
+                    if (schemaRetries < llmProperties.schemaMaxRetries()) {
+                        log.warn("Schema/parsing failure on posting {} (retry {}/{}): {}",
+                                postingId, schemaRetries + 1, llmProperties.schemaMaxRetries(), ex.getMessage());
+                        // Pace schema retries like any separate LLM request to stay within RPM limits.
+                        sleepQuietly(llmProperties.requestDelayMs());
+                        schemaRetries++;
+                        continue;
+                    }
+                    log.warn("Marking posting {} as FAILED_SCHEMA after {} retries: {}",
+                            postingId, schemaRetries, ex.getMessage());
+                    return null;
                 }
 
-                log.warn("Marking posting {} as FAILED_SCHEMA after {} retries: {}",
-                        postingId, schemaRetries, ex.getMessage());
-                return null;
+                // Non-429 provider/auth/5xx/network failure: leave posting PENDING for future recovery.
+                log.error("Provider/transport failure on posting {} — keeping posting PENDING: {}",
+                        postingId, ex.getMessage());
+                throw new LlmProviderException(
+                        "Provider error on posting " + postingId + ": " + ex.getMessage(),
+                        ex
+                );
             }
         }
+    }
+
+    boolean isSchemaOrParsingFailure(Throwable throwable) {
+        if (throwable == null) {
+            return false;
+        }
+        Set<Throwable> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+        boolean sawSchemaException = false;
+        Throwable current = throwable;
+        while (current != null && visited.add(current)) {
+            if (current instanceof ApiException
+                    || current instanceof OpenAIServiceException
+                    || current instanceof AnthropicServiceException
+                    || current instanceof RestClientException
+                    || current instanceof NonTransientAiException
+                    || current instanceof TransientAiException
+                    || current instanceof IOException) {
+                return false;
+            }
+            if (current instanceof EmptyStructuredOutputException
+                    || current instanceof JacksonException
+                    || current instanceof JsonProcessingException) {
+                sawSchemaException = true;
+            }
+            current = current.getCause();
+        }
+        return sawSchemaException;
     }
 
     private void markSchemaFailed(Long postingId) {
@@ -226,12 +285,18 @@ public class LlmExtractionService {
             Thread.sleep(millis);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new RateLimitPausedException("Interrupted during RPM backoff", e);
+            throw new RateLimitPausedException("Interrupted during LLM backoff/pacing", e);
         }
     }
 
     public enum ExtractionOutcome {
         EXTRACTED,
         SCHEMA_FAILED
+    }
+
+    private static final class EmptyStructuredOutputException extends RuntimeException {
+        private EmptyStructuredOutputException(String message) {
+            super(message);
+        }
     }
 }

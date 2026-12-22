@@ -22,9 +22,16 @@ public record LlmProperties(
     );
 
     public LlmProperties {
-        provider = (provider == null || provider.isBlank())
-                ? "none"
-                : provider.trim().toLowerCase(Locale.ROOT);
+        if (provider == null || provider.isBlank()) {
+            provider = "none";
+        } else {
+            if (!provider.equals(provider.trim())) {
+                throw new IllegalArgumentException(
+                        "roleatlas.llm.provider must not contain leading or trailing whitespace: '" + provider + "'"
+                );
+            }
+            provider = provider.toLowerCase(Locale.ROOT);
+        }
         if (!SUPPORTED_PROVIDERS.contains(provider)) {
             throw new IllegalArgumentException(
                     "Unsupported roleatlas.llm.provider: " + provider

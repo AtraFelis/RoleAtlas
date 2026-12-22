@@ -55,6 +55,7 @@ public class AggregationService {
                     WHERE p.job_domain = 'IT'
                       AND p.extraction_status = 'EXTRACTED'
                       AND p.aggregation_base_at >= :windowStart
+                      AND p.aggregation_base_at <= :windowEnd
                 ),
                 counts AS (
                     SELECT
@@ -118,6 +119,7 @@ public class AggregationService {
 
         jdbcClient.sql(upsertSummarySql)
                 .param("windowStart", windowStartTs, Types.TIMESTAMP)
+                .param("windowEnd", nowTs, Types.TIMESTAMP)
                 .param("lastCollectedAt", lastCollectedTs, Types.TIMESTAMP)
                 .param("computedAt", nowTs, Types.TIMESTAMP)
                 .update();
@@ -134,6 +136,7 @@ public class AggregationService {
                     WHERE p.job_domain = 'IT'
                       AND p.extraction_status = 'EXTRACTED'
                       AND p.aggregation_base_at >= :windowStart
+                      AND p.aggregation_base_at <= :windowEnd
                 ),
                 item_counts AS (
                     SELECT
@@ -185,8 +188,9 @@ public class AggregationService {
                 """;
 
         jdbcClient.sql(insertDemandSql)
-                .param("windowStart", windowStartTs)
-                .param("computedAt", nowTs)
+                .param("windowStart", windowStartTs, Types.TIMESTAMP)
+                .param("windowEnd", nowTs, Types.TIMESTAMP)
+                .param("computedAt", nowTs, Types.TIMESTAMP)
                 .update();
     }
 
