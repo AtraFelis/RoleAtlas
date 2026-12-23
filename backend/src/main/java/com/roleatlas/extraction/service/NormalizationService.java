@@ -35,7 +35,10 @@ public class NormalizationService {
     // Never strip attached digits in service/spec names like "ec2", "s3", "es6", "next.js".
     private static final Pattern VERSION_SUFFIX_PATTERN = Pattern.compile("\\s+v?\\d+(?:\\.\\d+)*\\+?$");
     private static final Pattern DEGREE_REQUIREMENT_PATTERN = Pattern.compile(
-            "(?i)(?:박사|석사|학사)\\s*학위|\\b(?:bachelor(?:'s)?|master(?:'s)?|ph\\.?d\\.?|bs/ms|b\\.s\\.|m\\.s\\.)(?!\\w).*\\bdegree\\b"
+            "(?i)(?:박사|석사|학사)\\s*(?:학위|이상|전공|수료|졸업)|^(?:박사|석사|학사)$"
+                    + "|\\b(?:bachelor(?:'s)?|master(?:'s)?|doctorate|doctoral|ph\\.?d\\.?|bs/ms|b\\.s\\.|m\\.s\\.)(?!\\w)(?:\\s+(?:degree|of\\b|in\\b)|$)"
+                    + "|\\b(?:bachelor(?:'s)?|master(?:'s)?|ph\\.?d\\.?|bs/ms|b\\.s\\.|m\\.s\\.)(?!\\w).*\\bdegree\\b"
+                    + "|\\b(?:bs|ms|ba|ma|mba)\\s+(?:degree|in\\b)"
     );
     private static final Pattern GENERIC_EXPERIENCE_PATTERN = Pattern.compile(
             "(?i)(?:개발하고\\s*개선한|관련\\s*분야의?)\\s*경력$"

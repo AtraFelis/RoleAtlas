@@ -497,7 +497,7 @@ class LlmExtractionPipelineIntegrationTest extends PostgresIntegrationTestBase {
                 "ML Research Scientist", JobDomain.IT, "comp-key-1", now
         );
 
-        String body = "자격 요건: 머신러닝 기반 제품이나 서비스를 개발하고 개선한 경력, 머신러닝 및 관련 분야의 박사 학위, 추천 시스템, 강화학습, LLM 및 AI Agent, software development experience across backend, frontend, or full-stack systems, Korean and English, B.S. degree in Computer Science, M.S. degree, Ph.D. degree, 3+ years of relevant experience, 5 years experience, 3년 이상 관련 경력, 5+ years, 3–5 years, 3년 이상, 3~5년, professional experience, software development experience, 실무 경험, English proficiency, business-level English, 비즈니스 영어, system design, contrastive learning.";
+        String body = "자격 요건: 머신러닝 기반 제품이나 서비스를 개발하고 개선한 경력, 머신러닝 및 관련 분야의 박사 학위, 추천 시스템, 강화학습, LLM 및 AI Agent, software development experience across backend, frontend, or full-stack systems, Korean and English, B.S. degree in Computer Science, M.S. degree, Ph.D. degree, Bachelor of Science in Computer Science, PhD in Computer Science, 3+ years of relevant experience, 5 years experience, 3년 이상 관련 경력, 5+ years, 3–5 years, 3년 이상, 3~5년, professional experience, software development experience, 실무 경험, English proficiency, business-level English, 비즈니스 영어, system design, contrastive learning.";
         MockChatModelConfig.RESPONSES.add("""
                 {
                   "jobDomain": "IT",
@@ -512,6 +512,8 @@ class LlmExtractionPipelineIntegrationTest extends PostgresIntegrationTestBase {
                     {"itemType":"COMPETENCY","requirementType":"REQUIRED","skillName":"B.S. degree in Computer Science","originalSpelling":"B.S. degree in Computer Science","evidenceQuote":"B.S. degree in Computer Science","requirementContext":true},
                     {"itemType":"COMPETENCY","requirementType":"REQUIRED","skillName":"M.S. degree","originalSpelling":"M.S. degree","evidenceQuote":"M.S. degree","requirementContext":true},
                     {"itemType":"COMPETENCY","requirementType":"REQUIRED","skillName":"Ph.D. degree","originalSpelling":"Ph.D. degree","evidenceQuote":"Ph.D. degree","requirementContext":true},
+                    {"itemType":"COMPETENCY","requirementType":"REQUIRED","skillName":"Bachelor of Science in Computer Science","originalSpelling":"Bachelor of Science in Computer Science","evidenceQuote":"Bachelor of Science in Computer Science","requirementContext":true},
+                    {"itemType":"COMPETENCY","requirementType":"REQUIRED","skillName":"PhD in Computer Science","originalSpelling":"PhD in Computer Science","evidenceQuote":"PhD in Computer Science","requirementContext":true},
                     {"itemType":"COMPETENCY","requirementType":"REQUIRED","skillName":"3+ years of relevant experience","originalSpelling":"3+ years of relevant experience","evidenceQuote":"3+ years of relevant experience","requirementContext":true},
                     {"itemType":"COMPETENCY","requirementType":"REQUIRED","skillName":"5 years experience","originalSpelling":"5 years experience","evidenceQuote":"5 years experience","requirementContext":true},
                     {"itemType":"COMPETENCY","requirementType":"REQUIRED","skillName":"3년 이상 관련 경력","originalSpelling":"3년 이상 관련 경력","evidenceQuote":"3년 이상 관련 경력","requirementContext":true},
