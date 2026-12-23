@@ -20,7 +20,7 @@
 - **백엔드 빌드·테스트 (CI 필수)**: `cd backend && ./gradlew test --no-daemon` (`.github/workflows/harness.yml`, Testcontainers PostgreSQL)
 - **프런트엔드 타입 검사·테스트·빌드 (CI 필수)**: `cd frontend && npm run typecheck && npm test && npm run build` (`.github/workflows/harness.yml`)
 - **로컬 PR 위험 점수 확인**: `python3 -I .github/pr-review-lite/review.py local . --base main --head HEAD --markdown`
-- **Gemini 동기 리뷰 (Actions)**: `PR_REVIEW_GEMINI_API_KEY` 시크릿 사용, 허용 모델 `{"gemini-helium", "gemini-4-neon"}`, 비밀값 패치 제외·동일 저장소 PR 한정·실패 시 fail-closed 보류.
+- **Gemini 동기 리뷰 + Codex 완료 게이트 (Actions)**: `PR_REVIEW_GEMINI_API_KEY` 시크릿 사용, 허용 모델 `{"gemini-helium", "gemini-4-neon"}`, 비밀값 패치 제외·동일 저장소 PR 한정·실패 시 fail-closed 보류. 자동 머지는 필수 CI 3종(`RoleAtlas verification`, `Backend verification`, `Frontend verification`) 통과 및 **`chatgpt-codex-connector[bot]` 리뷰 완료(`has_unresolved_findings: false`, `--wait-codex 8`)** 를 모두 만족할 때만 수행한다.
 
 ## 고위험 경로 및 모델 라우팅 / Risk routing
 
