@@ -564,7 +564,7 @@ def gh(endpoint, *, paginate=False, method="GET", data=None):
 
 REQUIRED_CHECKS = ("RoleAtlas verification", "Backend verification", "Frontend verification")
 CODEX_LOGIN = "chatgpt-codex-connector[bot]"
-CODEX_STATE_RE = re.compile(r"<!--\s*codex-review-state:v1\s+(\{.*?\})\s*-->")
+CODEX_STATE_RE = re.compile(r"<!--\s*codex-review-state:v1\s+(.*?)\s*-->", re.DOTALL)
 
 
 def codex_review_status(repo, number, expected_head):
@@ -582,7 +582,11 @@ def codex_review_status(repo, number, expected_head):
             state = json.loads(match.group(1))
         except (ValueError, TypeError):
             return "error"
-        code_review = state.get("code_review") or {}
+        if not isinstance(state, dict):
+            return "error"
+        code_review = state.get("code_review")
+        if not isinstance(code_review, dict):
+            return "error"
         if code_review.get("commit_sha") != expected_head:
             return "pending"
         if code_review.get("status") != "completed":
@@ -593,8 +597,10 @@ def codex_review_status(repo, number, expected_head):
             return "findings"
         if not (has_unresolved is False or (has_unresolved is None and has_any is False)):
             return "error"
-        sec = state.get("security_review") or {}
-        if sec.get("commit_sha") == expected_head:
+        sec = state.get("security_review")
+        if sec is not None and not isinstance(sec, dict):
+            return "error"
+        if isinstance(sec, dict) and sec.get("commit_sha") == expected_head:
             if sec.get("status") != "completed":
                 return "pending"
             sec_unresolved = sec.get("has_unresolved_findings")
@@ -790,15 +796,19 @@ def github_review(repo, number, expected_head, *, post, merge_if_ready=False, wa
         if not merge_allowed(overall, ci, awaiting_review=awaiting_review):
             print("Merge held by the CI and risk gate.")
             return
-        if wait_codex > 0:
-            codex = codex_review_status(repo, number, expected_head)
-            codex_deadline = time.monotonic() + wait_codex * 60
-            while codex == "pending" and time.monotonic() < codex_deadline:
-                time.sleep(20)
-                codex = codex_review_status(repo, number, expected_head)
-            if codex != "passed":
-                print(f"Merge held: chatgpt-codex-connector review status is {codex}.")
+        codex = codex_review_status(repo, number, expected_head)
+        codex_deadline = time.monotonic() + wait_codex * 60
+        while codex == "pending" and time.monotonic() < codex_deadline:
+            latest = gh(endpoint)
+            if (latest["state"] != "open" or latest["draft"] or latest["head"]["sha"] != expected_head
+                    or latest["base"]["sha"] != pr["base"]["sha"]):
+                print("Merge held because the PR changed during review.")
                 return
+            time.sleep(20)
+            codex = codex_review_status(repo, number, expected_head)
+        if codex != "passed":
+            print(f"Merge held: chatgpt-codex-connector review status is {codex}.")
+            return
         latest = gh(endpoint)
         if (latest["state"] != "open" or latest["draft"] or latest["head"]["sha"] != expected_head
                 or latest["base"]["sha"] != pr["base"]["sha"]):

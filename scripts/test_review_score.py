@@ -242,7 +242,8 @@ class ReviewScoreTest(unittest.TestCase):
 
     def _run_github_review(self, files, *, env, gemini_result=None, gemini_side_effect=None,
                            check_runs_sequence=None, wait_ci=0, wait_codex=0,
-                           issue_comments_sequence=None, monotonic_sequence=None):
+                           issue_comments_sequence=None, monotonic_sequence=None,
+                           pr_sequence=None):
         pr_obj = {
             "number": 42,
             "title": "Test PR",
@@ -254,27 +255,37 @@ class ReviewScoreTest(unittest.TestCase):
             "head": {"ref": "feat/test", "sha": "head222"},
             "labels": [],
         }
-        actions = {"merged": False, "posted_reviews": [], "updated_reviews": [], "gemini_models": []}
+        actions = {"merged": False, "posted_reviews": [], "updated_reviews": [], "gemini_models": [], "sleeps": 0}
         default_checks = [
             {"name": "RoleAtlas verification", "status": "completed", "conclusion": "success"},
             {"name": "Backend verification", "status": "completed", "conclusion": "success"},
             {"name": "Frontend verification", "status": "completed", "conclusion": "success"},
         ]
+        default_codex = self._codex_comment({
+            "commit_sha": "head222", "status": "completed",
+            "has_any_findings": False, "has_unresolved_findings": False,
+        })
         seq = list(check_runs_sequence) if check_runs_sequence is not None else None
         seq_idx = {"i": 0}
         cseq = list(issue_comments_sequence) if issue_comments_sequence is not None else None
         cseq_idx = {"i": 0}
+        pseq = list(pr_sequence) if pr_sequence is not None else None
+        pseq_idx = {"i": 0}
         mseq = list(monotonic_sequence) if monotonic_sequence is not None else None
         mseq_idx = {"i": 0}
 
         def fake_gh(endpoint, *, paginate=False, method="GET", data=None):
             if endpoint.endswith("/pulls/42") and method == "GET":
-                return dict(pr_obj)
+                if pseq is None:
+                    return dict(pr_obj)
+                item = pseq[min(pseq_idx["i"], len(pseq) - 1)]
+                pseq_idx["i"] += 1
+                return dict(item)
             if "/files?" in endpoint:
                 return files
             if "/issues/42/comments?" in endpoint:
                 if cseq is None:
-                    return []
+                    return default_codex
                 item = cseq[min(cseq_idx["i"], len(cseq) - 1)]
                 cseq_idx["i"] += 1
                 if isinstance(item, Exception):
@@ -319,12 +330,15 @@ class ReviewScoreTest(unittest.TestCase):
             mseq_idx["i"] += 1
             return val
 
+        def fake_sleep(_seconds):
+            actions["sleeps"] += 1
+
         clean_env = {k: v for k, v in os.environ.items() if not k.startswith("PR_REVIEW_")}
         clean_env.update(env)
         with patch.dict(os.environ, clean_env, clear=True), \
              patch.object(review, "gh", side_effect=fake_gh), \
              patch.object(review, "gemini", side_effect=fake_gemini), \
-             patch.object(review.time, "sleep", return_value=None), \
+             patch.object(review.time, "sleep", side_effect=fake_sleep), \
              patch.object(review.time, "monotonic", side_effect=fake_monotonic):
             review.github_review("AtraFelis/RoleAtlas", 42, "head222", post=True,
                                  merge_if_ready=True, wait_ci=wait_ci, wait_codex=wait_codex)
@@ -636,6 +650,55 @@ class ReviewScoreTest(unittest.TestCase):
             monotonic_sequence=[0.0],
         )
         self.assertFalse(act_sec_find["merged"])
+
+        # wait_codex=0 STILL enforces the Codex gate unconditionally
+        for comments in ([], running, findings):
+            act_nowait = self._run_github_review(
+                med_files,
+                env={"PR_REVIEW_GEMINI_API_KEY": "k"},
+                gemini_result=clean_review,
+                wait_codex=0,
+                issue_comments_sequence=[comments],
+                monotonic_sequence=[0.0],
+            )
+            self.assertFalse(act_nowait["merged"])
+
+        # malformed non-dict JSON structures fail closed as "error"
+        for bad_json in ('[]', '{"code_review": "bad"}', '{"code_review": {"commit_sha": "head222", "status": "completed", "has_any_findings": false, "has_unresolved_findings": false}, "security_review": []}'):
+            bad_comment = [{"user": {"login": review.CODEX_LOGIN}, "body": f"<!-- codex-review-state:v1 {bad_json} -->"}]
+            with patch.object(review, "gh", return_value=bad_comment):
+                self.assertEqual(review.codex_review_status("o/r", 42, "head222"), "error")
+
+        # multi-line JSON inside codex-review-state:v1 parses cleanly (re.DOTALL)
+        multiline_state = json.dumps({
+            "code_review": {
+                "commit_sha": "head222", "status": "completed",
+                "has_any_findings": False, "has_unresolved_findings": False,
+            },
+            "security_review": None,
+        }, indent=2)
+        multiline_comment = [{"user": {"login": review.CODEX_LOGIN}, "body": f"<!-- codex-review-state:v1\n{multiline_state}\n-->"}]
+        with patch.object(review, "gh", return_value=multiline_comment):
+            self.assertEqual(review.codex_review_status("o/r", 42, "head222"), "passed")
+
+        # PR head SHA changing during Codex polling exits early without sleeping or merging
+        base_pr = {
+            "number": 42, "title": "Test PR", "body": "Body", "state": "open", "draft": False,
+            "changed_files": 1, "base": {"ref": "main", "sha": "base111"},
+            "head": {"ref": "feat/test", "sha": "head222"}, "labels": [],
+        }
+        moved_pr = {**base_pr, "head": {"ref": "feat/test", "sha": "newhead999"}}
+        act_changed = self._run_github_review(
+            med_files,
+            env={"PR_REVIEW_GEMINI_API_KEY": "k"},
+            gemini_result=clean_review,
+            wait_codex=1,
+            issue_comments_sequence=[running],
+            pr_sequence=[base_pr, base_pr, moved_pr],
+            monotonic_sequence=[0.0, 0.0, 10.0],
+        )
+        self.assertFalse(act_changed["merged"])
+        self.assertEqual(act_changed["sleeps"], 0)
 
 
 if __name__ == "__main__":
