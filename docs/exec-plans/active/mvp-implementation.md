@@ -35,7 +35,7 @@
 - [x] **Phase 4 · 프런트엔드 SPA (`frontend/`) + Nginx Docker 통합 (`PR D` 3분할 — `#36` `86ff95b`, `#37` `1a09dc4`, PR 3/3 진행)**:
   - Remix SaaS 프로토타입 기반 8개 고대비 테마(WCAG 2.2 AA, `ThemeSettingsDrawer`) 유지, Phase 3 읽기 전용 API(`roles`, `demand`, `evidence`, `health`)에 없는 프로토타입 요소(경력 필터, 비교 차트, 개인 체크리스트, CSV) 제거 및 `docs/DESIGN.md`·`frontend/AGENTS.md` 8개 테마 유지보수 규칙 문서화 완료.
   - React 19 + TypeScript + Vite 8 SPA 구현(무로그인 첫 방문 대표 직무, `localStorage` 직무 복원, 전체·필수·우대 전환, 표본 구성·갱신 시점 표기, 네이티브 `<dialog>` 근거 패널·마감/삭제 배지, 반응형·키보드 접근성).
-  - Nginx 정적 서빙 + `/api/*` 프록시(`frontend/Dockerfile` `node:24-alpine` → `nginx:1.27-alpine`, `frontend/.dockerignore`, `frontend/nginx.conf` 보안 헤더 상속 반영) `docker-compose.yml` 통합 완료. *(백엔드/프런트 CI 검사 확장은 `risk:high` 별도 하네스 PR로 분리)*
+  - Nginx 정적 서빙 + `/api/*` 프록시(`frontend/Dockerfile` `node:24-alpine` → `nginx:1.27-alpine`, `frontend/.dockerignore`, `frontend/nginx.conf` 보안 헤더 상속 반영) `docker-compose.yml` 통합 및 `.github/workflows/harness.yml` `Frontend verification` CI 잡 추가 완료.
   - 검증: `frontend` 타입 검사(`tsc --noEmit`)·Vitest `9/9`(명세 사례 1~6 + 오류/재시도 + 8개 테마)·Vite 8 프로덕션 빌드·`docker compose config -q`·Docker Compose 종단 기동(`postgres → backend → nginx`, `ROLEATLAS_LLM_PROVIDER=none`, 포트 `18080`, SPA 폴백·보안 헤더·`/api/v1/health`·`/roles`·`/demand`) 통과. *(실측 공고 20~30건 LLM 품질 평가·공개 ATS 3종 약관 확인 별도 필요)*
 
 ## 진행 기록
@@ -69,4 +69,3 @@
 - 아직 미검증/후속 항목:
   1. 실측 공고 20~30건 대상 실제 LLM(`gemini-3.5-flash-lite`) 추출 품질·속도 평가.
   2. 외부 공개 배포 전 공개 ATS 3종 제3자 재사용 약관 최종 확인 및 호스팅 서버 벤더 선정.
-  3. (선택) `.github/workflows/harness.yml`에 `frontend` 타입 검사·테스트·빌드 잡 추가(`risk:high` 별도 하네스 PR).

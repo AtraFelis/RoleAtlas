@@ -86,9 +86,9 @@
   1. **대표 직무 선정 기준 (`defaultRoleCode`)**: 비-`OTHER` 직무 중 집계 공고가 가장 많은 직무(모두 0건이고 `OTHER > 0`이면 `OTHER`, 전체 0건이면 `BACKEND`).
   2. **순위 동률 정렬 및 페이지 크기**: `postingCount DESC, requiredCount DESC, canonicalName ASC`(+ `skillId` 안정 정렬) 및 근거 목록 페이지당 20건(최대 50건).
   3. **프런트엔드 도입 라이브러리 및 테마**: `@tanstack/react-query` v5, `react-router` v7, `vitest` + `@testing-library/react` + `@testing-library/jest-dom` + `@testing-library/user-event` + `jsdom` 사용자 승인 완료. 화면은 Remix SaaS 프로토타입의 **8개 고대비 테마(WCAG 2.2 AA)** 를 유지하되 API 없는 프로토타입 요소(경력 필터, 비교 차트, 개인 체크리스트, CSV)는 제거했다([디자인 가이드](../DESIGN.md), `frontend/AGENTS.md`).
+  4. **프런트엔드 CI 검사**: `.github/workflows/harness.yml`의 `Frontend verification` 잡에서 `npm run typecheck && npm test && npm run build`를 실행한다.
 - **남은 미결 사항**:
   1. **인용 허용 출처 추가 시 근거 문구 길이 제한**: 추후 `INT-009`에서 알리오 등 허용 출처가 들어올 때 최대 길이(예: 200자)를 확정한다.
-  2. **CI 프런트엔드 자동 검사 확장(선택 후속)**: `.github/workflows/harness.yml`에 `frontend` 타입 검사·테스트·빌드 잡을 추가하는 작업은 `risk:high` 하네스 PR로 별도 승인 후 진행한다.
 
 ## 검증
 
