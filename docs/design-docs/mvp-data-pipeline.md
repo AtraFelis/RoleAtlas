@@ -71,9 +71,10 @@ Spring Data JPA는 `ddl-auto: validate`로 검증만 수행하고, 스키마 변
 
 1. **단일 활성 공급자 구성**: `spring.ai.chat.client.enabled=false`로 자동 단일 클라이언트 충돌을 끄고, `roleatlas.llm.provider` (`google-genai` / `openai` / `anthropic` / `ollama`) 설정값으로 활성 `ChatModel` 1개만 선택해 `ChatClient`를 구성한다.
 2. **Spring AI 및 하위 SDK 기본 재시도 차단**: `spring.ai.retry.max-attempts=1`, `spring.ai.retry.on-client-errors=false`, `spring.ai.retry.exclude-on-http-codes: [429]`, `spring.ai.openai.max-retries=0`, `spring.ai.openai.chat.max-retries=0`, `spring.ai.anthropic.max-retries=0`으로 설정하고, `GoogleGenAi`는 `Client` 빈을 `HttpRetryOptions.builder().attempts(1).build()`로 오버라이드해 하위 SDK의 `429` 암묵적 재시도까지 차단한다(기본 Gemini 모델: `gemini-3.5-flash-lite`). 오케스트레이터가 재시도와 실제 요청 횟수를 단일 소유한다.
-3. **자체 `429` 분기 정책 (월 0원 엄수 · 자동 전환 금지)**:
+3. **자체 `429` · 일시적 `5xx`/`503` 분기 정책 (월 0원 엄수 · 자동 전환 금지)**:
    - **요청 페이싱**: 무료 외부 API 호출 사이에 기본 간격(예: 4.5초, 약 13 RPM)을 둔다.
    - **일시적 분당 제한(`RPM 429`)**: `Retry-After` 헤더(없으면 5초 → 15초 지수 백오프)로 최대 2회까지만 재시도한다.
+   - **일시적 서버 오류(`5xx`/`503`)**: SDK `attempts=1`을 유지한 상태에서 오케스트레이터가 `500`/`502`/`503`/`504`(및 Google GenAI `UNAVAILABLE`/`INTERNAL`/`DEADLINE_EXCEEDED`, Anthropic `529`, Spring AI `TransientAiException`)에 대해 최대 2회(`rpmMaxRetries`, 5초 → 15초) 백오프 재시도한다. `400`/`401`/`403`/`404` 등 클라이언트 오류와 `429 RPD`는 재시도하지 않으며, 재시도 소진 시 `PAUSED_RATE_LIMIT`가 아닌 일반 공급자 오류(`LlmProviderException`)로 기록하고 해당 공고는 `PENDING`을 유지한다.
    - **일일 무료 한도 소진(`RPD 429` / `RESOURCE_EXHAUSTED` 또는 백오프 후 연속 `429`)**: 자동 유료 과금 폴백과 **자동 Ollama 전환을 모두 수행하지 않는다.** 즉시 현재 배치의 추출 루프를 중단하고 `batch_runs.status = 'PAUSED_RATE_LIMIT'`로 기록한다. 이미 추출한 공고는 DB에 확정된 상태로 유지되고, 남은 공고는 `PENDING` 체크포인트에 남는다.
    - **재개 방식**: 기본은 다음 날 스케줄 실행 시 `PENDING` 공고부터 이어서 처리한다. 운영자가 즉시 이어서 처리하고 싶을 때만 수동으로 설정을 `ROLEATLAS_LLM_PROVIDER=ollama`(로컬 Qwen) 또는 보유 API 키로 전환해 수동 재실행한다.
 
@@ -83,6 +84,7 @@ Spring Data JPA는 `ddl-auto: validate`로 검증만 수행하고, 스키마 변
 | --- | --- | --- |
 | 특정 기업 ATS 보드 404 · 5xx · 타임아웃 | 해당 보드만 오류 로그 기록 후 나머지 기업 계속 수집. 조회 실패한 보드의 기존 공고는 이번 실행에서 `CLOSED`로 오판하지 않고 기존 상태 유지 | 다음 배치에서 자동 재시도. 연속 N회 404 시 운영 로그 경고 후 화이트리스트 점검 |
 | 무료 LLM `429` 일일 한도 도달 | 현재까지 `EXTRACTED` 공고만 집계 반영 가능, 미처리 공고는 `PENDING` 유지, `batch_runs`를 `PAUSED_RATE_LIMIT`로 종료 | 다음 날 스케줄에서 `PENDING` 자동 이어받기, 또는 운영자가 필요 시 수동으로 로컬 Ollama 연결 후 재실행 |
+| 무료 LLM 일시적 `5xx`/`503` 서버 오류 | SDK 자동 재시도 없이 오케스트레이터가 최대 2회(5초 → 15초) 백오프 재시도해 일시 스파이크에서 자동 복구. 재시도 소진 시 `PAUSED_RATE_LIMIT`가 아닌 일반 공급자 오류로 기록하고 해당 공고는 `PENDING` 유지 | 다음 배치 실행에서 `PENDING` 공고 자동 재시도 |
 | LLM JSON 스키마 위반 · 근거 없는 환각 | 원문 대조 실패 항목은 폐기. JSON 전체 파싱 실패 시 1회 재시도 후 `extraction_status = 'FAILED_SCHEMA'`, `extraction_attempts` 증가, 다음 공고 계속 처리 | 프롬프트·스키마 보정 후 `FAILED_SCHEMA` 대상만 재추출 |
 | 동일 공고 수정 재게시 | `content_hash` 변경 감지 → `extraction_status = 'PENDING'` 전환, 추출 성공 시 기존 `job_requirements` 교체 후 집계 재계산 | 새 공고로 중복 카운트되지 않고 최신 요건으로 반영 |
 | 공고 마감 또는 원문 삭제 | 라이브 피드 누락 시 `CLOSED`, 원문 링크 영구 삭제 확인 시 `UNAVAILABLE`. 기업명·원래 직무명·요구 구분·원문 표기는 유지 | 최근 6개월 집계와 근거 목록에서 마감·삭제 배지와 함께 정상 유지 |
@@ -98,7 +100,8 @@ Spring Data JPA는 `ddl-auto: validate`로 검증만 수행하고, 스키마 변
   3. **대표 IT 직무 축 (10종) · 집계 기준일 · 스케줄 · 수동 실행**: `BACKEND`, `FRONTEND`, `FULLSTACK`, `MOBILE`, `DATA_AI_ML`, `DEVOPS_INFRA`, `SECURITY`, `QA_TEST`, `EMBEDDED_GAME`, `OTHER` / `COALESCE(published_at, first_seen_at)` / 매일 KST 03:00 / 수동 실행은 Spring Profile `batch-once` CLI 원샷(외부 관리자 HTTP API 미노출).
   4. **화이트리스트·중복 임계값·패키지 구조**: `ats-sources.yml` 기동 시 DB 멱등 동기화 / 동일 후보군 내 주요 업무 토큰 **Jaccard 유사도 `>= 0.80`** / 도메인 중심 + 내부 필요 계층 하위 폴더(`posting`, `collector`, `dedup`, `extraction`, `aggregation`, `api`, `common`).
   5. **백엔드 의존성 승인 완료**: Spring Boot `4.2.0`, Spring AI `2.1.0`, Flyway, PostgreSQL JDBC, `Jsoup`, Testcontainers 도입 승인 완료.
-- **남은 미결 사항**: 공개 ATS 3종 제3자 재사용 약관 최종 확인(외부 공개 전 필수 게이트), 기본 모델(`gemini-3.5-flash-lite`) 기준 실측 공고 20~30건 샘플 LLM 품질·속도 평가, 직무 역량 세부 분류 체계.
+  6. **실측 LLM 추출 평가 완료 (`gemini-3.5-flash-lite`, 2026-12-23)**: 6개사·3종 ATS 32건(`IT` 26 · `NON_IT` 6) 대상으로 실측 실행해 `32/32 EXTRACTED`, `503` 일시 스파이크 11회 자동 복구, 평균 약 4.6초/건(페이싱·백오프 제외), `schemaFailed=0`, `429=0`, `evidence_snippet IS NOT NULL` 0건을 확인했다.
+- **남은 미결 사항**: 공개 ATS 3종 제3자 재사용 약관 최종 확인(외부 공개 전 필수 게이트), 직무 역량 세부 분류 체계 및 실측에서 확인된 별칭·역량 경계 보완(`React Query`/`TanStack Query`, `Protobuf`/`Protocol Buffers`, `WebSocket`/`WebSockets`, `React Testing Library`/`Testing Library`, `Beam/Spark`, 문장형 `COMPETENCY` 등).
 
 ## 검증
 
