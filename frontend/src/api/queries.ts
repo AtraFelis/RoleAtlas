@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import {
   ApiClientError,
   fetchEvidence,
@@ -44,7 +44,6 @@ export function useRoleDemandQuery(
       fetchRoleDemand(roleCode as string, requirementType, signal),
     enabled: Boolean(roleCode),
     staleTime: FIVE_MINUTES_MS,
-    placeholderData: keepPreviousData,
     retry: shouldRetry,
   });
 }
@@ -79,7 +78,13 @@ export function useEvidenceQuery({
       ),
     enabled: Boolean(roleCode) && skillId !== null,
     staleTime: FIVE_MINUTES_MS,
-    placeholderData: keepPreviousData,
+    placeholderData: (previousData) =>
+      previousData &&
+      previousData.roleCode === roleCode &&
+      previousData.skillId === skillId &&
+      previousData.requirementType === requirementType
+        ? previousData
+        : undefined,
     retry: shouldRetry,
   });
 }
