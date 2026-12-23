@@ -55,6 +55,7 @@ python3 -B -I scripts/test_review_score.py
 - 통계 변경 시 중복 처리, 분모와 근거 건수를 대조한다. 기존 테스트로 놓치는 위험은 재현 사례로 추가한다.
 - 실제로 검증한 결과와 실행하지 못한 사항을 구분해 보고한다.
 - **인라인 리뷰 스레드 처리**: PR에 달린 인라인 리뷰 지적은 확인 후 GitHub 스레드에 답변을 남기고 Resolve까지 처리해, 사용자가 확인·반영 여부를 바로 구분할 수 있게 한다.
+- **승인 프롬프트 간결화 (외부 CLI 규칙)**: `gh`·`git push`/`pull`·`docker` 등 외부 승인이 필요한 명령에는 `| python3 -c "..."`, `$(...)` 명령 치환, 긴 `&&` 체인을 붙이지 않고 짧은 단일 명령(`gh ... --jq` 등)으로 실행한다. 응답 후처리·파싱이 필요하면 샌드박스 내부에서 별도 단계로 처리해 접두사 자동 승인이 유지되게 한다.
 - **PR 자동 머지 게이트 (`pr-review-lite` + 공식 Gemini API + Codex 대기)**:
   - 모든 자동 머지는 필수 CI 3종(`RoleAtlas verification`, `Backend verification`, `Frontend verification`) 통과 및 **`chatgpt-codex-connector[bot]` 리뷰 완료(PR head SHA 일치, 미해결 지적 0건, `--wait-codex 8`)** 를 모두 만족할 때만 수행한다.
   - **저위험 (`risk:low`, 0–24점)**: Gemini 리뷰 생략 → 필수 CI + Codex 완료 시 Actions 자동 머지.
