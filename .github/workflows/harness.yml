@@ -44,3 +44,22 @@ jobs:
       - name: Run Gradle tests (including Testcontainers PostgreSQL)
         working-directory: backend
         run: ./gradlew test --no-daemon
+
+  frontend:
+    name: Frontend verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm install --no-audit --no-fund
+      - name: Typecheck, test, and build frontend
+        working-directory: frontend
+        run: npm run typecheck && npm test && npm run build

@@ -18,6 +18,7 @@
 - **문서·스킬 검사 (CI 필수)**: `node scripts/check-docs.mjs` (`.github/workflows/harness.yml`)
 - **하네스·리뷰 게이트 테스트 (CI 필수)**: `node --test scripts/*.test.mjs`, `python3 -B -I scripts/test_review_score.py` (`.github/workflows/harness.yml`)
 - **백엔드 빌드·테스트 (CI 필수)**: `cd backend && ./gradlew test --no-daemon` (`.github/workflows/harness.yml`, Testcontainers PostgreSQL)
+- **프런트엔드 타입 검사·테스트·빌드 (CI 필수)**: `cd frontend && npm run typecheck && npm test && npm run build` (`.github/workflows/harness.yml`)
 - **로컬 PR 위험 점수 확인**: `python3 -I .github/pr-review-lite/review.py local . --base main --head HEAD --markdown`
 - **Gemini 동기 리뷰 (Actions)**: `PR_REVIEW_GEMINI_API_KEY` 시크릿 사용, 허용 모델 `{"gemini-helium", "gemini-4-neon"}`, 비밀값 패치 제외·동일 저장소 PR 한정·실패 시 fail-closed 보류.
 
