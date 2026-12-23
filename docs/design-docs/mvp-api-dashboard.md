@@ -36,15 +36,15 @@
 | 엔드포인트 | 질의 파라미터 | 핵심 응답 필드 | 비고 |
 | --- | --- | --- | --- |
 | `GET /api/v1/roles` | 없음 | `defaultRoleCode`, `sourceScopeLabel`, `windowMonths`(6), `lastCollectedAt`, `roles[]` (`roleCode`, `roleName`, `totalPostings`) | `OTHER`(기타/미분류) 포함 여부와 표시 순서는 목록에서 명확히 구분 |
-| `GET /api/v1/roles/{roleCode}/demand` | `requirementType` (`ALL` \| `REQUIRED` \| `PREFERRED`, 기본 `ALL`) | `roleCode`, `roleName`, `totalPostings`, `originalTitles[]`, `lastCollectedAt`, `sourceScopeLabel`, `sampleComposition` (`entryInternCount`, `juniorCount`, `experiencedCount`, `unspecifiedCount`, `entryJuniorSharePct`), `techStacks[]`, `competencies[]` | 각 항목: `skillId`, `canonicalName`, `postingCount`, `percentage`(`totalPostings = 0`이면 `null`), `requiredCount`, `preferredCount` |
-| `GET /api/v1/roles/{roleCode}/items/{skillId}/evidence` | `requirementType` (`ALL` \| `REQUIRED` \| `PREFERRED`), `page`(기본 0), `size`(기본 20, 최대 50) | `roleCode`, `skillId`, `canonicalName`, `requirementType`, `totalCount`, `page`, `size`, `items[]` | 각 행: `postingId`, `companyName`, `originalTitle`, `requirementTypes[]`, `originalSpellings[]`, `sourceLinks[]`, `status`(`OPEN` \| `CLOSED` \| `UNAVAILABLE`), `evidenceSnippets[]`(허용 출처 한정) |
-| `GET /api/v1/health` | 없음 | `status`(`UP`), `db`(`UP`), `lastBatchStatus`, `lastCollectedAt` | Docker 헬스체크·운영 점검용(민감정보 미노출) |
+| `GET /api/v1/roles/{roleCode}/demand` | `requirementType` (`ALL` \| `REQUIRED` \| `PREFERRED`, 기본 `ALL`) | `roleCode`, `roleName`, `requirementType`, `totalPostings`, `originalTitles[]`, `lastCollectedAt`, `sourceScopeLabel`, `sampleComposition` (`entryInternCount`, `juniorCount`, `experiencedCount`, `unspecifiedCount`, `entryJuniorSharePct`), `techStacks[]`, `competencies[]` | 각 항목: `skillId`, `canonicalName`, `postingCount`, `percentage`(`totalPostings = 0`이면 `null`), `requiredCount`, `preferredCount` |
+| `GET /api/v1/roles/{roleCode}/items/{skillId}/evidence` | `requirementType` (`ALL` \| `REQUIRED` \| `PREFERRED`), `page`(기본 0), `size`(기본 20, 최대 50) | `roleCode`, `skillId`, `canonicalName`, `requirementType`, `totalCount`, `page`, `size`, `items[]` | 각 행: `postingId`, `companyName`, `originalTitle`, `requirementTypes[]`, `originalSpellings[]`, `sourceLinks[]` (`atsType`, `url`, `active`), `status`(`OPEN` \| `CLOSED` \| `UNAVAILABLE`), `evidenceSnippets[]`(허용 출처 한정) |
+| `GET /api/v1/health` | 없음 | `status`(`UP` \| `DOWN`), `db`(`UP` \| `DOWN`), `lastBatchStatus`, `lastCollectedAt` | `UP`은 `200`, `DOWN`은 `503` 반환(민감정보 미노출) |
 
 #### 집계-근거 1:1 정합성 규칙
 
 - `ALL` 보기의 근거 조회는 `job_requirements`에서 해당 `(role_code, skill_id)`를 가진 고유 `posting_id`를 기준으로 페이징한다. 한 공고에 같은 항목이 `REQUIRED`와 `PREFERRED`로 모두 존재하면 근거 목록에는 1건으로 표시하고 `requirementTypes: ["REQUIRED", "PREFERRED"]` 및 두 구분의 `originalSpellings`를 함께 반환한다([집계 명세 사례 2](../specs/demand-aggregation.md#확인-기준)).
 - `REQUIRED` 또는 `PREFERRED` 보기의 근거 조회는 정확히 해당 `requirement_type` 행을 가진 고유 `posting_id`만 반환하며 `UNSPECIFIED` 공고는 제외한다.
-- 대시보드 집계 스냅샷과 근거 쿼리는 동일한 **최근 6개월 기준 경계(`aggregation_base_at >= snapshot_window_start` 및 `extraction_status = 'EXTRACTED'`)** 를 사용해 수치와 근거 건수가 어긋나지 않게 한다.
+- 대시보드 집계 스냅샷과 근거 쿼리는 동일한 **최근 6개월 기준 경계(`role_summary_snapshots.computed_at`을 `windowEnd`로, `computed_at - 6개월(KST)`를 `windowStart`로 고정하고 `TIMESTAMPTZ` · `OffsetDateTime` 바인딩으로 `aggregation_base_at >= windowStart` 및 `<= windowEnd`, `extraction_status = 'EXTRACTED'` 적용)** 를 사용해 수치와 근거 건수가 어긋나지 않게 한다.
 
 ### 프런트엔드 상태 소유자 및 화면 원칙
 
@@ -75,19 +75,20 @@
 | 특정 보기(`REQUIRED` 등)만 0건 (`totalPostings > 0`) | 전체 분석 공고 수는 유지하고 해당 탭에 `요구 공고 0건` 안내 표시(표본 없음과 0건 구분) | `전체` 탭으로 전환해 확인 |
 | `localStorage` 손상·비활성(시크릿 모드) 또는 삭제된 직무 코드 | 오류 없이 서버 `defaultRoleCode` 대표 직무로 정상 렌더링 | 사용자가 새 직무를 선택하면 다시 저장 시도(저장 실패 시 메모리 상태로만 동작) |
 | 공고 마감(`CLOSED`) 또는 원문 삭제(`UNAVAILABLE`) | 근거 목록 건수는 그대로 유지되며 `마감됨` 또는 `원문 확인 불가` 상태 배지와 함께 기업명·원래 직무명·요구 구분·원문 표기 표시([대시보드 사례 5](../specs/role-dashboard-evidence.md#확인-기준)) | `UNAVAILABLE`은 깨진 외부 이동 혼선을 막도록 상태 안내 병기 |
-| 잘못된 `roleCode` / `skillId` / `requirementType` 요청 | API는 `400 Bad Request` 또는 `404 Not Found`(표준 에러 JSON) 반환. SPA는 대표 직무 복귀 버튼과 안내 표시 | 유효한 직무 선택으로 즉시 복귀 |
+| 잘못된 `roleCode` / `skillId` / `requirementType` 요청 또는 미지원 HTTP 메서드 | API는 `400 Bad Request`, `404 Not Found` 또는 `405 Method Not Allowed`(`Allow` 헤더 포함, 표준 에러 JSON) 반환. SPA는 대표 직무 복귀 버튼과 안내 표시 | 유효한 직무 선택으로 즉시 복귀 |
 | 백엔드 일시 장애 또는 네트워크 오류 | 대시보드·근거 영역에 오류 안내와 `다시 시도` 버튼 표시(이전 정상 로드 데이터가 있으면 유지) | 재시도 클릭 또는 백엔드 헬스 복구 후 자동 회복 |
 | 배치 중 `429` 중단으로 일부 공고 미추출 | 대시보드는 마지막 정상 집계 스냅샷과 `lastCollectedAt`을 그대로 안정 서빙(읽기 경로 무영향) | 다음 배치 재개 완료 시 최신 집계로 교체 |
 
 ## 기술 선택과 미결 사항
 
 - **확정된 선행 결정**: 무로그인 공개 웹·표본 구성 투명 표기·원문 문장 미저장([ADR 0001](../decisions/0001-job-posting-sources.md)), Docker PostgreSQL·월 0원 운영([ADR 0002](../decisions/0002-free-tier-tech-stack.md)), Java 21·Spring Boot·React/TypeScript/Vite SPA 정적 서빙([ADR 0003](../decisions/0003-language-and-framework.md)).
-- **미결 사항 (구현 전 확인·승인 필요)**:
-  1. **대표 직무 선정 기준 (`defaultRoleCode`)**: 집계 공고가 가장 많은 직무(예: `BACKEND`)를 기본값으로 제안.
-  2. **순위 동률 정렬 및 페이지 크기**: `postingCount DESC, requiredCount DESC, canonicalName ASC` 정렬과 근거 목록 페이지당 20건(최대 50건) 제안.
-  3. **프런트엔드 신규 라이브러리 도입**: 데이터 패칭(`@tanstack/react-query`), 라우팅(`react-router`), 차트·스타일링 라이브러리는 [승인 기준](../../AGENTS.md#권한)에 따라 프런트엔드 구현 착수 전 후보와 함께 승인을 받는다.
-  4. **화면 시안 최종 정리**: [디자인 가이드](../DESIGN.md)의 기존 시안 A/B와 확정 명세(표본 구성 표기, 기술/역량 분리, 근거 패널) 차이를 반영해 구현 전 최종 화면 배치를 맞춘다.
-  5. **인용 허용 출처 추가 시 근거 문구 길이 제한**: 추후 `INT-009`에서 알리오 등 허용 출처가 들어올 때 최대 길이(예: 200자)를 확정한다.
+- **확정·구현된 기본값 (Phase 3 반영)**:
+  1. **대표 직무 선정 기준 (`defaultRoleCode`)**: 비-`OTHER` 직무 중 집계 공고가 가장 많은 직무(모두 0건이고 `OTHER > 0`이면 `OTHER`, 전체 0건이면 `BACKEND`).
+  2. **순위 동률 정렬 및 페이지 크기**: `postingCount DESC, requiredCount DESC, canonicalName ASC`(+ `skillId` 안정 정렬) 및 근거 목록 페이지당 20건(최대 50건).
+- **남은 미결 사항 (Phase 4 착수 전 확인·승인 필요)**:
+  1. **프런트엔드 신규 라이브러리 도입**: 데이터 패칭(`@tanstack/react-query`), 라우팅(`react-router`), 테스트(`vitest`/`@testing-library/react`/`jsdom`) 등은 [승인 기준](../../AGENTS.md#권한)에 따라 프런트엔드 구현 착수 전 후보와 함께 승인을 받는다.
+  2. **화면 시안 최종 정리**: [디자인 가이드](../DESIGN.md)의 시안 A/B 및 Remix SaaS 프로토타입과 확정 명세(표본 구성 표기, 기술/역량 분리, 근거 패널) 차이를 반영해 구현 전 최종 화면 배치를 맞춘다.
+  3. **인용 허용 출처 추가 시 근거 문구 길이 제한**: 추후 `INT-009`에서 알리오 등 허용 출처가 들어올 때 최대 길이(예: 200자)를 확정한다.
 
 ## 검증
 

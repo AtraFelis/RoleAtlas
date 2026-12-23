@@ -12,7 +12,7 @@
 - **Context7 공식 문서 확인 완료**:
   - Spring Boot `4.2.0` Gradle 플러그인(`id 'org.springframework.boot' version '4.2.0'`), 모듈화 스타터(`spring-boot-starter-webmvc`, `spring-boot-starter-restclient`, `spring-boot-starter-flyway` + `flyway-database-postgresql`, `spring-boot-starter-data-jpa`, `spring-boot-starter-validation`, `spring-boot-starter-actuator`).
   - Spring AI `2.1.0` BOM(`org.springframework.ai:spring-ai-bom:2.1.0`) 및 4종 공급자 스타터(`spring-ai-starter-model-google-genai`, `spring-ai-starter-model-openai`, `spring-ai-starter-model-anthropic`, `spring-ai-starter-model-ollama`), `spring.ai.retry.max-attempts=1` · `spring.ai.retry.on-client-errors=false` · `spring.ai.openai.max-retries=0` · `spring.ai.anthropic.max-retries=0`(각 하위 SDK의 암묵적 `429` 재시도까지 차단).
-- **로컬 WSL 환경 점검 결과 (해소 필요)**: Windows 호스트에는 `jdk-21`과 Docker Desktop이 설치되어 있으나, WSL Ubuntu에는 Linux JDK 21과 Docker WSL2 통합이 활성화되어 있지 않다. 1단계 백엔드 빌드·테스트 실행 전에 WSL Linux JDK 21 준비 및 Docker Desktop WSL2 연동 상태를 확인한다.
+- **로컬 WSL 환경 점검 완료**: WSL Linux OpenJDK `21.0.13.1 LTS` 및 Docker WSL2 연동이 활성화되어 백엔드 빌드·Testcontainers PostgreSQL 17 통합 테스트·라이브 ATS 1회 실측이 모두 정상 동작한다.
 
 ## 진행 순서
 
@@ -28,7 +28,7 @@
   - `429` 분기 제어(Spring AI 및 OpenAI·Anthropic 하위 SDK 재시도 0 고정 + 자체 오케스트레이터에서 RPM 백오프 최대 2회 / RPD 즉시 `PAUSED_RATE_LIMIT` 중단·익일 재개, 자동 유료 과금·자동 Ollama 전환 금지).
   - 기술 정규화(`skills`/`skill_aliases`) + 10종 대표 직무 분류 + 최근 6개월 누적 수요 집계 SQL(`role_summary_snapshots`, `role_item_demand_snapshots`).
   - 검증: Mock `ChatModel`·HTTP 목 서버 + Testcontainers PostgreSQL 통합 테스트(36/36 통과) + PR #28 CI·독립 리뷰 승인 후 병합. *(실측 공고 20~30건 LLM 품질·속도 평가는 추후 별도 진행)*
-- [x] **Phase 3 · 무로그인 조회 REST API (`PR C` — 구현·로컬 검증 완료, PR·CI·Gemini 리뷰 게이트 진행)**:
+- [x] **Phase 3 · 무로그인 조회 REST API (`PR C` — 2026-12-23 `main` 병합, `#31`, `666f6f2`, `app/github-actions` 자동 머지)**:
   - `GET /api/v1/roles`, `GET /api/v1/roles/{roleCode}/demand`, `GET /api/v1/roles/{roleCode}/items/{skillId}/evidence`, `GET /api/v1/health`.
   - 집계 수치와 근거 `totalCount` 1:1 정합성(스냅샷 `computed_at` 기준 동일 6개월 경계 + `OffsetDateTime` `TIMESTAMPTZ` 바인딩), `ALL` 보기에서 필수+우대 동시 공고 1행 통합, 빈 직무(`percentage: null`) 및 `CLOSED`/`UNAVAILABLE` 응답 검증.
   - 검증: Spring MockMvc + Testcontainers PostgreSQL 통합 테스트(`RoleDashboardApiIntegrationTest`, 대시보드·근거 명세 사례 1~6 + 헬스·오류 응답 계약).
@@ -47,6 +47,7 @@
 | 2026-12-22 | 원격 `main`(`65cae22`, `#26` 하네스 3대 경량화) fast-forward 최신화 및 Phase 2(`feat/phase2-llm-extraction-aggregation`) 구현·로컬 검증 완료: `Spring AI 2.1.0` BOM·4종 공급자 스타터(`google-genai`/`openai`/`anthropic`/`ollama`), 단일 활성 `ChatClient` + 비채팅 자동 구성 비활성화, `Google GenAI Client` `HttpRetryOptions(attempts=1)` 오버라이드로 하위 SDK 429 자동 재시도 0회 강제, 프롬프트 인젝션 방어 구분자·`useProviderStructuredOutput()`·`GroundingVerifier`·`quote_storage_allowed=FALSE` 시 `evidence_snippet=NULL`, `RateLimitClassifier`(RPM 백오프 최대 2회 / RPD 즉시 `PAUSED_RATE_LIMIT`, 자동 유료·Ollama 전환 금지), `NormalizationService`(`skills`/`skill_aliases` 정규화·`job_domain` 보정·10종 직무 분류), `AggregationService`(최근 6개월 IT `EXTRACTED` 스냅샷 원자적 갱신), `BatchOrchestrator` 연결 및 실패 저장 `addSuppressed` 처리, `PiiMaskingService` 전화번호 포맷 보완, 단위·Testcontainers 통합 테스트 작성 | `./gradlew clean test bootJar --no-daemon` 통과(33/33 tests, failures=0, errors=0, skipped=0, 컴파일 경고 0건 — `GoogleGenAiRetryDisabledIntegrationTest` HTTP 요청 횟수 RPD=1/RPM=3 검증 포함) |
 | 2026-12-22 | PR #28 `chatgpt-codex-connector`(P1·P2) 및 `coderabbitai`(Major·Minor) 리뷰 12건 일괄 반영: 공급자 장애와 JSON 스키마 파싱 실패 분리(`LlmProviderException`, 공급자 오류 시 `PENDING` 유지), 스키마 재시도 `requestDelayMs` 페이싱 적용, 추출 도중 실패 시 완료 건수(`AtomicInteger`) 및 부분 집계 보존, 직무명·부서 PII 마스킹 후 LLM 전송, 국제번호 끝 3자리(`\d{3,4}`) 마스킹 복원, `RateLimitClassifier` 일반 `quota` 문구 RPD 오분류 제거, `GroundingVerifier` 원문 문장 단위 팀 소개 검사·기술 경계 매칭(`C++`/`Node.js` 유지, `Java`⊂`JavaScript` 차단)·`originalSpelling` 근거 필수화, `NormalizationService` `originalSpelling` 우선 정규화 및 `skillName` 불일치 차단, `AggregationService` `<= :windowEnd` 상한 추가, `application.yml` OpenAI/Anthropic `timeout` 연결 및 `LlmProperties` 앞뒤 공백 거부, `RateLimitAndProviderWiringIntegrationTest` `@Primary Clock.fixed` 고정 | `./gradlew clean test bootJar --no-daemon` 통과(36/36 tests, failures=0, errors=0, skipped=0, 컴파일 경고 0건) |
 | 2026-12-23 | 26개사 라이브 ATS 수집 1회 실측(`batch-once`, `ROLEATLAS_LLM_PROVIDER=none`, 임시 PostgreSQL 17 컨테이너) 및 Phase 3(`feat/phase3-read-api`) 무로그인 조회 REST API 구현: `GET /api/v1/roles`, `/roles/{roleCode}/demand`, `/roles/{roleCode}/items/{skillId}/evidence`, `/health`, 공통 JSON 예외 처리(`ApiExceptionHandler`), `AggregationService` `TIMESTAMPTZ` `OffsetDateTime` 바인딩 교정 | 라이브 ATS: `26/26` 보드 성공(Greenhouse `14/14`, Lever `4/4`, Ashby `8/8`), `WARN/ERROR 0건`, 국내 공고 `661건` 적재(IT `213` · NON_IT `448`, `sources=661`, `merged=0`, 소요 약 30초) |
+| 2026-12-23 | 하네스 리뷰 게이트 안정화 및 PR #31 병합: PR #32(`0307b52`, `pull_request_target` 차단 대응 → 신뢰된 기본 브랜치 `workflow_run` 전환), PR #31(`666f6f2`, Codex P2 `405` 수정 후 `gemini-helium` 통과 및 `app/github-actions` 자동 머지), PR #33(`3247a84`, 자동 머지 가능 PR의 비차단 지적을 리뷰 본문으로 이동해 `required_review_thread_resolution: true` 유지) | PR #31·#32·#33 CI 전체 통과, `node scripts/check-docs.mjs`·`node --test scripts/*.test.mjs`(`10/10`)·`python3 -B -I scripts/test_review_score.py`(`10/10`) 통과 |
 
 ## 검증 기록
 
@@ -62,7 +63,7 @@
 
 ## 다음 작업자에게
 
-- Phase 2(`PR B`, `#28`, `5ad0a04`)가 `main`에 병합되었고, 26개사 라이브 ATS 1회 실측(`26/26` 보드 성공, 국내 `661건`, `WARN/ERROR 0건`) 및 Phase 3(`PR C`, `feat/phase3-read-api`) 무로그인 조회 REST API 구현이 완료되었다. 다음 단계는 **Phase 4**(`frontend/` React + TypeScript + Vite 8 SPA + Nginx Docker Compose 통합)이며, 착수 전 프런트엔드 신규 라이브러리 도입 승인과 [디자인 가이드](../../DESIGN.md) 시안 정리를 확인한다.
-- 변경 등급 및 자동 머지 기준은 [REVIEW.md](../../../REVIEW.md)와 [하네스 운영 기준](../../harness.md)을 따른다. `risk:medium` PR은 Actions CI와 `gemini-helium` 동기 리뷰 통과 시 자동 머지된다.
-- 아직 `docker compose up` 전체 컨테이너 기동과 실측 공고 20~30건 LLM 품질·속도 평가는 수행하지 않았으므로 Phase 4 통합 검증에서 함께 확인한다.
-- 외부 공개 배포 전까지 공개 ATS 3종 제3자 재사용 약관 확인, 기본 LLM 공급자(20~30건 샘플 평가), 호스팅 서버 벤더 선정을 마무리한다.
+- Phase 1(`#22`, `e2e326b`), Phase 2(`#28`, `5ad0a04`), 26개사 라이브 ATS 1회 실측(`26/26` 보드 성공, 국내 `661건`, `WARN/ERROR 0건`), Phase 3(`#31`, `666f6f2`, `app/github-actions` 자동 머지) 및 리뷰 게이트 안정화(`#32` `0307b52`, `#33` `3247a84`)가 모두 `main`에 반영되었다. 다음 단계는 **Phase 4**(`frontend/` React + TypeScript + Vite 8 SPA + Nginx Docker Compose 통합)이며, 착수 전 ① 프런트엔드 신규 라이브러리 도입 승인과 ② [디자인 가이드](../../DESIGN.md) 기준 시안(시안 A / 시안 B / Remix SaaS 프로토타입) 결정을 확인한다.
+- 변경 등급 및 자동 머지 기준은 [REVIEW.md](../../../REVIEW.md)와 [하네스 운영 기준](../../harness.md)을 따른다. `risk:medium` PR은 `RoleAtlas` CI 완료 후 `workflow_run` → `gemini-helium` 동기 리뷰(`blocking 0건` & `overall != "red"`) 통과 시 비차단 지적을 본문으로 이동해 자동 머지된다.
+- 아직 `docker compose up` 전체 컨테이너 기동과 실측 공고 20~30건 LLM(`gemini-3.5-flash-lite`) 품질·속도 평가는 수행하지 않았으므로 Phase 4 통합 검증에서 함께 확인한다.
+- 외부 공개 배포 전까지 공개 ATS 3종 제3자 재사용 약관 확인, 기본 LLM 공급자 실측 평가, 호스팅 서버 벤더 선정을 마무리한다.

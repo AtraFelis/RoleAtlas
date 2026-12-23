@@ -39,7 +39,7 @@
    - 대표 IT 직무 축(`role_category_code`: 예: `BACKEND`, 미매칭 시 `OTHER`)과 경력 구분(`seniority_level`)을 `job_postings`에 기록하고 `extraction_status = 'EXTRACTED'`로 전이한다.
 7. **최근 6개월 누적 수요 집계 (`AggregationService`)**
    - 이번 배치에서 변경이 있었거나 재집계가 필요하면 PostgreSQL 집계 SQL을 트랜잭션으로 실행해 `role_summary_snapshots`와 `role_item_demand_snapshots`를 갱신한다.
-   - 최근 6개월 기준 기간(`aggregation_base_at = COALESCE(published_at, first_seen_at)`)에 속하는 `job_domain = 'IT'` 및 `extraction_status = 'EXTRACTED'` 공고(마감 공고 포함)만 직무별로 묶어 분모(`total_postings`), 경력 구성 건수·비중, 항목별 전체(`COUNT(DISTINCT posting_id)` — `UNSPECIFIED` 포함)·필수·우대 건수 및 비율을 산출한다. `NON_IT` 공고는 6개월 선축적만 유지하고 MVP 스냅샷에는 넣지 않는다.
+   - 최근 6개월 기준 기간(`aggregation_base_at >= windowStart` 및 `<= windowEnd`, `TIMESTAMPTZ` · `OffsetDateTime` 바인딩, `aggregation_base_at = COALESCE(published_at, first_seen_at)`)에 속하는 `job_domain = 'IT'` 및 `extraction_status = 'EXTRACTED'` 공고(마감 공고 포함)만 직무별로 묶어 분모(`total_postings`), 경력 구성 건수·비중, 항목별 전체(`COUNT(DISTINCT posting_id)` — `UNSPECIFIED` 포함)·필수·우대 건수 및 비율을 산출한다. `NON_IT` 공고는 6개월 선축적만 유지하고 MVP 스냅샷에는 넣지 않는다.
    - `batch_runs`를 `COMPLETED`(또는 `PAUSED_RATE_LIMIT`)로 마무리하고 `last_collected_at`을 갱신한다.
 
 ### 상태 소유자 요약
@@ -70,7 +70,7 @@ Spring Data JPA는 `ddl-auto: validate`로 검증만 수행하고, 스키마 변
 ### `Spring AI` 멀티 LLM 및 `429` 중단·재개 제어
 
 1. **단일 활성 공급자 구성**: `spring.ai.chat.client.enabled=false`로 자동 단일 클라이언트 충돌을 끄고, `roleatlas.llm.provider` (`google-genai` / `openai` / `anthropic` / `ollama`) 설정값으로 활성 `ChatModel` 1개만 선택해 `ChatClient`를 구성한다.
-2. **Spring AI 및 하위 SDK 기본 재시도 차단**: `spring.ai.retry.max-attempts=1`, `spring.ai.retry.on-client-errors=false`, `spring.ai.openai.max-retries=0`, `spring.ai.anthropic.max-retries=0`으로 설정해 무료 일일 한도(`429`)에서 프레임워크나 하위 SDK가 암묵적으로 반복 재시도하지 않게 막고 오케스트레이터가 재시도와 실제 요청 횟수를 단일 소유한다.
+2. **Spring AI 및 하위 SDK 기본 재시도 차단**: `spring.ai.retry.max-attempts=1`, `spring.ai.retry.on-client-errors=false`, `spring.ai.retry.exclude-on-http-codes: [429]`, `spring.ai.openai.max-retries=0`, `spring.ai.openai.chat.max-retries=0`, `spring.ai.anthropic.max-retries=0`으로 설정하고, `GoogleGenAi`는 `Client` 빈을 `HttpRetryOptions.builder().attempts(1).build()`로 오버라이드해 하위 SDK의 `429` 암묵적 재시도까지 차단한다(기본 Gemini 모델: `gemini-3.5-flash-lite`). 오케스트레이터가 재시도와 실제 요청 횟수를 단일 소유한다.
 3. **자체 `429` 분기 정책 (월 0원 엄수 · 자동 전환 금지)**:
    - **요청 페이싱**: 무료 외부 API 호출 사이에 기본 간격(예: 4.5초, 약 13 RPM)을 둔다.
    - **일시적 분당 제한(`RPM 429`)**: `Retry-After` 헤더(없으면 5초 → 15초 지수 백오프)로 최대 2회까지만 재시도한다.
@@ -98,7 +98,7 @@ Spring Data JPA는 `ddl-auto: validate`로 검증만 수행하고, 스키마 변
   3. **대표 IT 직무 축 (10종) · 집계 기준일 · 스케줄 · 수동 실행**: `BACKEND`, `FRONTEND`, `FULLSTACK`, `MOBILE`, `DATA_AI_ML`, `DEVOPS_INFRA`, `SECURITY`, `QA_TEST`, `EMBEDDED_GAME`, `OTHER` / `COALESCE(published_at, first_seen_at)` / 매일 KST 03:00 / 수동 실행은 Spring Profile `batch-once` CLI 원샷(외부 관리자 HTTP API 미노출).
   4. **화이트리스트·중복 임계값·패키지 구조**: `ats-sources.yml` 기동 시 DB 멱등 동기화 / 동일 후보군 내 주요 업무 토큰 **Jaccard 유사도 `>= 0.80`** / 도메인 중심 + 내부 필요 계층 하위 폴더(`posting`, `collector`, `dedup`, `extraction`, `aggregation`, `api`, `common`).
   5. **백엔드 의존성 승인 완료**: Spring Boot `4.2.0`, Spring AI `2.1.0`, Flyway, PostgreSQL JDBC, `Jsoup`, Testcontainers 도입 승인 완료.
-- **남은 미결 사항**: 공개 ATS 3종 제3자 재사용 약관 최종 확인(외부 공개 전 필수 게이트), 공고 20~30건 샘플로 기본 LLM 공급자 선정, 직무 역량 세부 분류 체계.
+- **남은 미결 사항**: 공개 ATS 3종 제3자 재사용 약관 최종 확인(외부 공개 전 필수 게이트), 기본 모델(`gemini-3.5-flash-lite`) 기준 실측 공고 20~30건 샘플 LLM 품질·속도 평가, 직무 역량 세부 분류 체계.
 
 ## 검증
 

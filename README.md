@@ -23,12 +23,14 @@ Node.js 22 이상을 권장한다. 패키지 설치 없이 프로젝트 루트�
 ```sh
 node scripts/check-docs.mjs
 node --test scripts/*.test.mjs
+python3 -B -I scripts/test_review_score.py
+cd backend && ./gradlew test --no-daemon
 ```
 
-첫 명령은 문서·링크·스킬 연결을 검사하고, 두 번째 명령은 하네스 스크립트 테스트를 실행한다. [PR 리뷰 규칙과 자동 머지 기준](REVIEW.md)과 [하네스 운영 기준](docs/harness.md)을 참고한다.
+앞 세 명령은 문서·링크·스킬 연결과 하네스·리뷰 게이트 회귀 테스트를, 마지막 명령은 백엔드 단위·Testcontainers 통합 테스트를 실행한다. [PR 리뷰 규칙과 자동 머지 기준](REVIEW.md)과 [하네스 운영 기준](docs/harness.md)을 참고한다.
 
 ## 작업을 이어갈 때
 
 - [MVP 구현 실행 계획](docs/exec-plans/active/mvp-implementation.md)에서 현재 Phase와 다음 작업을 확인한다.
 - [기술 설계](docs/design-docs/README.md)와 [결정 기록](docs/decisions/README.md)에서 변경에 영향을 주는 계약과 근거를 확인한다.
-- [화면 시안](docs/DESIGN.md)은 예시 데이터로 만든 HTML이다.
+- [화면 시안](docs/DESIGN.md)에는 비교용 HTML 시안과 Remix SaaS 프로토타입(`design/`)이 정리되어 있다.

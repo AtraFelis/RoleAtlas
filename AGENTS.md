@@ -46,10 +46,11 @@
 ```bash
 node scripts/check-docs.mjs
 node --test scripts/*.test.mjs
+python3 -B -I scripts/test_review_score.py
 cd backend && ./gradlew test --no-daemon
 ```
 
-- 문서·스킬 변경 시 `node scripts/check-docs.mjs`를 실행하고, 하네스 스크립트 변경 시 `node --test scripts/*.test.mjs`도 실행한다.
+- 문서·스킬 변경 시 `node scripts/check-docs.mjs`를 실행하고, 하네스 스크립트·리뷰 게이트 변경 시 `node --test scripts/*.test.mjs`와 `python3 -B -I scripts/test_review_score.py`도 실행한다.
 - 통계 변경 시 중복 처리, 분모와 근거 건수를 대조한다. 기존 테스트로 놓치는 위험은 재현 사례로 추가한다.
 - 실제로 검증한 결과와 실행하지 못한 사항을 구분해 보고한다.
 - **PR 자동 머지 게이트 (`pr-review-lite` + 공식 Gemini API)**:

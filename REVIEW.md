@@ -9,7 +9,7 @@
 - **R-03** · `backend/src/main/java/com/roleatlas/collector/` · 공개 공고 HTML·첨부 텍스트는 신뢰할 수 없는 데이터로 취급하고, 저장 전 정제·개인 연락처(PII) 마스킹을 거친다. · `docs/SECURITY.md`, `PiiMaskingServiceTest`
 - **R-04** · `backend/src/main/java/com/roleatlas/dedup/`, 집계 로직 · 중복 판정 경계(주요 업무 토큰 Jaccard `0.80`)와 통계 변경 시 `0.79`/`0.80` 경계값, 중복 제거 후 분모, 근거 공고 건수를 함께 대조한다. · `ResponsibilitiesFingerprintServiceTest`
 - **R-05** · `backend/src/main/java/com/roleatlas/{extraction,llm}/` · LLM `429` 재시도는 자체 오케스트레이터에서만 제어(하위 SDK 재시도 차단, RPD는 즉시 중단·재개, 자동 유료·Ollama 전환 금지)하고, 출처 미확인 원문 문장·본문은 DB에 저장하지 않는다. · `docs/design-docs/mvp-data-pipeline.md`
-- **R-06** · 아키텍처 경계 · 도메인 패키지(`collector`, `dedup`, `extraction`, `llm`, `posting`, `common`) 책임을 섞지 않고, 기존 테스트로 놓치는 버그·회귀 위험은 재현 테스트로 추가한다. · `backend/AGENTS.md`
+- **R-06** · 아키텍처 경계 · 도메인 패키지(`collector`, `dedup`, `extraction`, `llm`, `aggregation`, `api`, `posting`, `common`) 책임을 섞지 않고, 기존 테스트로 놓치는 버그·회귀 위험은 재현 테스트로 추가한다. · `backend/AGENTS.md`
 - **R-07** · `.env*`, `.envrc` (단 `.env.example`·`.env.*.example`·`.env.template`·`.envrc.example`·`.envrc.template` 제외), `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `auth`/`oauth`/`jwt`/`security`/`secret` 경로 · 실제 비밀값·인증 정보·개인 연락처를 커밋하거나 로그·테스트 출력에 남기지 않는다. 비밀값 파일의 diff 패치는 외부 Gemini API 요청에서 제외한다. · `docs/SECURITY.md`, `scripts/test_review_score.py`
 - **R-08** · `intent.md`, `docs/decisions/`, `**/*.md`, `.agents/skills/*/SKILL.md` · 동결 문서(`intent.md`, 확정 ADR)는 역수정하지 않으며, 상대 링크·제목 앵커·스킬 frontmatter·`AGENTS.md` 연결을 유지한다. · `node scripts/check-docs.mjs`
 

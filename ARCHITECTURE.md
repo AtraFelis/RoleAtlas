@@ -1,6 +1,6 @@
 # 프로젝트 구조
 
-단일 저장소 안에 `backend/`(Spring Boot · Flyway · 공개 ATS 수집 배치), `docker-compose.yml`, 문서(`docs/`), 하네스(`scripts/`, `.githooks/`, `.github/`, `.agents/skills/`)가 있다. 최신 구현 상태와 다음 단계는 [MVP 구현 실행 계획](docs/exec-plans/active/mvp-implementation.md)과 실제 코드를 기준으로 확인한다.
+단일 저장소 안에 `backend/`(Spring Boot 4.2 · Flyway · 공개 ATS 3종 수집 · Spring AI 2.1 멀티 LLM 추출 · 6개월 IT 집계 · 무로그인 조회 REST API), `docker-compose.yml`, 문서(`docs/`), 하네스(`scripts/`, `.githooks/`, `.github/`, `.agents/skills/`)가 있다. 최신 구현 상태와 다음 단계는 [MVP 구현 실행 계획](docs/exec-plans/active/mvp-implementation.md)과 실제 코드를 기준으로 확인한다.
 
 ## 폴더 구조
 
@@ -11,7 +11,7 @@ RoleAtlas/
 ├── README.md
 ├── ARCHITECTURE.md
 ├── intent.md                   # 초기 기획 기록 (Frozen)
-├── backend/                    # Java 21 · Spring Boot · Flyway · 공개 ATS 수집 배치
+├── backend/                    # Java 21 · Spring Boot 4.2 · Flyway · ATS 수집 · LLM 추출 · 집계 · 조회 API
 │   └── AGENTS.md               # 백엔드 모듈 지침·아키텍처·품질 규칙
 ├── docker-compose.yml
 ├── docs/
@@ -31,14 +31,15 @@ RoleAtlas/
 │   └── skills/                 # 프로젝트 스킬 3종 (plan · verify · sync)
 ├── scripts/
 │   ├── check-docs.mjs          # 문서 링크·앵커·스킬 연결 검사기
-│   └── check-docs.test.mjs     # 문서 검사기 테스트
+│   ├── check-docs.test.mjs     # 문서 검사기 테스트
+│   └── test_review_score.py    # 리뷰 게이트·위험 점수 회귀 테스트
 ├── .githooks/                  # 단순 로컬 pre-commit / pre-push 셸 훅
 ├── .github/
-│   ├── pr-review-lite/review.py # 위험 점수·라벨·자동 머지 게이트
+│   ├── pr-review-lite/review.py # 위험 점수·Gemini 동기 리뷰·자동 머지 게이트
 │   └── workflows/
 │       ├── harness.yml         # 문서·하네스·Gradle Testcontainers CI
-│       └── pr-review-lite.yml  # PR 리뷰 라벨·자동 머지 워크플로
-└── design/                     # 기존 디자인 시안
+│       └── pr-review-lite.yml  # workflow_run 기반 Gemini 리뷰·자동 머지 워크플로
+└── design/                     # 비교용 HTML 시안 및 Remix SaaS 프로토타입
 ```
 
 ## 무엇을 어디서 확인할까?
