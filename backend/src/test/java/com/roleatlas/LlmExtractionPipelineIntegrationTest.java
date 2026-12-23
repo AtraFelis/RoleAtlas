@@ -330,7 +330,10 @@ class LlmExtractionPipelineIntegrationTest extends PostgresIntegrationTestBase {
                 posting, AtsType.GREENHOUSE, "prov-gh", "prov-1", "https://example.com/prov-1", now
         ));
 
-        MockChatModelConfig.RESPONSES.add(new ApiException(503, "UNAVAILABLE", "Service temporarily unavailable"));
+        ApiException unavailable = new ApiException(503, "UNAVAILABLE", "Service temporarily unavailable");
+        MockChatModelConfig.RESPONSES.add(unavailable);
+        MockChatModelConfig.RESPONSES.add(unavailable);
+        MockChatModelConfig.RESPONSES.add(unavailable);
         final Long postingId = posting.getId();
 
         assertThatThrownBy(() -> extractionOrchestrator.extractPendingPostings(
@@ -341,7 +344,8 @@ class LlmExtractionPipelineIntegrationTest extends PostgresIntegrationTestBase {
         JobPosting reloaded = jobPostingRepository.findById(postingId).orElseThrow();
         assertThat(reloaded.getExtractionStatus()).isEqualTo(ExtractionStatus.PENDING);
         assertThat(reloaded.getExtractionAttempts()).isZero();
-        assertThat(MockChatModelConfig.CALL_COUNT.get()).isEqualTo(1);
+        // 1 initial request + 2 controlled backoff retries for transient 503.
+        assertThat(MockChatModelConfig.CALL_COUNT.get()).isEqualTo(3);
 
         // Title and department PII must be masked before leaving the application boundary.
         String sentPrompt = MockChatModelConfig.LAST_PROMPT_CONTENTS.get();

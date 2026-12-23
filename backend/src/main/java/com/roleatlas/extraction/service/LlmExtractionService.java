@@ -27,6 +27,7 @@ import org.springframework.ai.retry.NonTransientAiException;
 import org.springframework.ai.retry.TransientAiException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.RestClientException;
 import tools.jackson.core.JacksonException;
 
@@ -36,6 +37,7 @@ import java.time.Instant;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 
@@ -152,6 +154,7 @@ public class LlmExtractionService {
             String userPrompt
     ) {
         int rpmRetries = 0;
+        int transientRetries = 0;
         int schemaRetries = 0;
 
         while (true) {
@@ -191,6 +194,23 @@ public class LlmExtractionService {
                     continue;
                 }
 
+                if (isTransientServerFailure(ex)) {
+                    if (transientRetries < llmProperties.rpmMaxRetries()) {
+                        long waitMs = llmProperties.backoffMillisForAttempt(transientRetries);
+                        log.warn("Transient provider 5xx/503 on posting {} (retry {}/{}), backing off {} ms: {}",
+                                postingId, transientRetries + 1, llmProperties.rpmMaxRetries(), waitMs, ex.getMessage());
+                        sleepQuietly(waitMs);
+                        transientRetries++;
+                        continue;
+                    }
+                    log.error("Transient provider 5xx/503 persisted after {} retries on posting {} — keeping posting PENDING: {}",
+                            transientRetries, postingId, ex.getMessage());
+                    throw new LlmProviderException(
+                            "Provider error on posting " + postingId + ": " + ex.getMessage(),
+                            ex
+                    );
+                }
+
                 if (isSchemaOrParsingFailure(ex)) {
                     if (schemaRetries < llmProperties.schemaMaxRetries()) {
                         log.warn("Schema/parsing failure on posting {} (retry {}/{}): {}",
@@ -214,6 +234,47 @@ public class LlmExtractionService {
                 );
             }
         }
+    }
+
+    boolean isTransientServerFailure(Throwable throwable) {
+        if (throwable == null) {
+            return false;
+        }
+        Set<Throwable> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+        Throwable current = throwable;
+        while (current != null && visited.add(current)) {
+            if (current instanceof ApiException apiEx) {
+                int code = apiEx.code();
+                if (code == 500 || code == 502 || code == 503 || code == 504) {
+                    return true;
+                }
+                String status = apiEx.status();
+                if (status != null) {
+                    String upper = status.toUpperCase(Locale.ROOT);
+                    if (upper.equals("UNAVAILABLE") || upper.equals("INTERNAL") || upper.equals("DEADLINE_EXCEEDED")) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+            if (current instanceof OpenAIServiceException openAiEx) {
+                int code = openAiEx.statusCode();
+                return code == 500 || code == 502 || code == 503 || code == 504;
+            }
+            if (current instanceof AnthropicServiceException anthropicEx) {
+                int code = anthropicEx.statusCode();
+                return code == 500 || code == 502 || code == 503 || code == 504 || code == 529;
+            }
+            if (current instanceof HttpStatusCodeException httpEx) {
+                int code = httpEx.getStatusCode().value();
+                return code == 500 || code == 502 || code == 503 || code == 504;
+            }
+            if (current instanceof TransientAiException) {
+                return true;
+            }
+            current = current.getCause();
+        }
+        return false;
     }
 
     boolean isSchemaOrParsingFailure(Throwable throwable) {
