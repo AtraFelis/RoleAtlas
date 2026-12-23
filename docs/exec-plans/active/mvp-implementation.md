@@ -32,11 +32,11 @@
   - `GET /api/v1/roles`, `GET /api/v1/roles/{roleCode}/demand`, `GET /api/v1/roles/{roleCode}/items/{skillId}/evidence`, `GET /api/v1/health`.
   - 집계 수치와 근거 `totalCount` 1:1 정합성(스냅샷 `computed_at` 기준 동일 6개월 경계 + `OffsetDateTime` `TIMESTAMPTZ` 바인딩), `ALL` 보기에서 필수+우대 동시 공고 1행 통합, 빈 직무(`percentage: null`) 및 `CLOSED`/`UNAVAILABLE` 응답 검증.
   - 검증: Spring MockMvc + Testcontainers PostgreSQL 통합 테스트(`RoleDashboardApiIntegrationTest`, 대시보드·근거 명세 사례 1~6 + 헬스·오류 응답 계약).
-- [ ] **Phase 4 · 프런트엔드 SPA (`frontend/`) + Nginx Docker 통합 (`PR D`)**:
-  - *(착수 전 프런트엔드 신규 라이브러리 도입 승인 및 [디자인 가이드](../../DESIGN.md) 시안 정리 확인)*
-  - React + TypeScript + Vite 8 SPA 구현(무로그인 첫 방문 대표 직무, `localStorage` 직무 복원, 전체·필수·우대 전환, 표본 구성·갱신 시점 표기, 근거 패널·마감/삭제 배지, 반응형·키보드 접근성).
-  - Nginx 정적 서빙 + `/api/*` 프록시 `docker-compose.yml` 통합 및 백엔드/프런트 CI 검사 확장(하네스 CI 변경 시 별도 착수 승인).
-  - 검증: 프런트 타입 검사·린트·빌드·컴포넌트 테스트 + Docker Compose 종단 기동 확인 + 외부 공개 전 공개 ATS 3종 제3자 재사용 약관 최종 확인.
+- [x] **Phase 4 · 프런트엔드 SPA (`frontend/`) + Nginx Docker 통합 (`PR D` 3분할 — `#36` `86ff95b`, `#37` `1a09dc4`, PR 3/3 진행)**:
+  - Remix SaaS 프로토타입 기반 8개 고대비 테마(WCAG 2.2 AA, `ThemeSettingsDrawer`) 유지, Phase 3 읽기 전용 API(`roles`, `demand`, `evidence`, `health`)에 없는 프로토타입 요소(경력 필터, 비교 차트, 개인 체크리스트, CSV) 제거 및 `docs/DESIGN.md`·`frontend/AGENTS.md` 8개 테마 유지보수 규칙 문서화 완료.
+  - React 19 + TypeScript + Vite 8 SPA 구현(무로그인 첫 방문 대표 직무, `localStorage` 직무 복원, 전체·필수·우대 전환, 표본 구성·갱신 시점 표기, 네이티브 `<dialog>` 근거 패널·마감/삭제 배지, 반응형·키보드 접근성).
+  - Nginx 정적 서빙 + `/api/*` 프록시(`frontend/Dockerfile` `node:24-alpine` → `nginx:1.27-alpine`, `frontend/.dockerignore`, `frontend/nginx.conf` 보안 헤더 상속 반영) `docker-compose.yml` 통합 완료. *(백엔드/프런트 CI 검사 확장은 `risk:high` 별도 하네스 PR로 분리)*
+  - 검증: `frontend` 타입 검사(`tsc --noEmit`)·Vitest `9/9`(명세 사례 1~6 + 오류/재시도 + 8개 테마)·Vite 8 프로덕션 빌드·`docker compose config -q`·Docker Compose 종단 기동(`postgres → backend → nginx`, `ROLEATLAS_LLM_PROVIDER=none`, 포트 `18080`, SPA 폴백·보안 헤더·`/api/v1/health`·`/roles`·`/demand`) 통과. *(실측 공고 20~30건 LLM 품질 평가·공개 ATS 3종 약관 확인 별도 필요)*
 
 ## 진행 기록
 
@@ -48,6 +48,7 @@
 | 2026-12-22 | PR #28 `chatgpt-codex-connector`(P1·P2) 및 `coderabbitai`(Major·Minor) 리뷰 12건 일괄 반영: 공급자 장애와 JSON 스키마 파싱 실패 분리(`LlmProviderException`, 공급자 오류 시 `PENDING` 유지), 스키마 재시도 `requestDelayMs` 페이싱 적용, 추출 도중 실패 시 완료 건수(`AtomicInteger`) 및 부분 집계 보존, 직무명·부서 PII 마스킹 후 LLM 전송, 국제번호 끝 3자리(`\d{3,4}`) 마스킹 복원, `RateLimitClassifier` 일반 `quota` 문구 RPD 오분류 제거, `GroundingVerifier` 원문 문장 단위 팀 소개 검사·기술 경계 매칭(`C++`/`Node.js` 유지, `Java`⊂`JavaScript` 차단)·`originalSpelling` 근거 필수화, `NormalizationService` `originalSpelling` 우선 정규화 및 `skillName` 불일치 차단, `AggregationService` `<= :windowEnd` 상한 추가, `application.yml` OpenAI/Anthropic `timeout` 연결 및 `LlmProperties` 앞뒤 공백 거부, `RateLimitAndProviderWiringIntegrationTest` `@Primary Clock.fixed` 고정 | `./gradlew clean test bootJar --no-daemon` 통과(36/36 tests, failures=0, errors=0, skipped=0, 컴파일 경고 0건) |
 | 2026-12-23 | 26개사 라이브 ATS 수집 1회 실측(`batch-once`, `ROLEATLAS_LLM_PROVIDER=none`, 임시 PostgreSQL 17 컨테이너) 및 Phase 3(`feat/phase3-read-api`) 무로그인 조회 REST API 구현: `GET /api/v1/roles`, `/roles/{roleCode}/demand`, `/roles/{roleCode}/items/{skillId}/evidence`, `/health`, 공통 JSON 예외 처리(`ApiExceptionHandler`), `AggregationService` `TIMESTAMPTZ` `OffsetDateTime` 바인딩 교정 | 라이브 ATS: `26/26` 보드 성공(Greenhouse `14/14`, Lever `4/4`, Ashby `8/8`), `WARN/ERROR 0건`, 국내 공고 `661건` 적재(IT `213` · NON_IT `448`, `sources=661`, `merged=0`, 소요 약 30초) |
 | 2026-12-23 | 하네스 리뷰 게이트 안정화 및 PR #31 병합: PR #32(`0307b52`, `pull_request_target` 차단 대응 → 신뢰된 기본 브랜치 `workflow_run` 전환), PR #31(`666f6f2`, Codex P2 `405` 수정 후 `gemini-helium` 통과 및 `app/github-actions` 자동 머지), PR #33(`3247a84`, 자동 머지 가능 PR의 비차단 지적을 리뷰 본문으로 이동해 `required_review_thread_resolution: true` 유지) | PR #31·#32·#33 CI 전체 통과, `node scripts/check-docs.mjs`·`node --test scripts/*.test.mjs`(`10/10`)·`python3 -B -I scripts/test_review_score.py`(`10/10`) 통과 |
+| 2026-12-23 | Phase 4(`PR D` 3분할: `#36` `86ff95b`, `#37` `1a09dc4`, PR 3/3) 구현·종단 검증: 기존 #35가 `PR Review Lite` 입력 한도(100 KB)를 초과해 3개 PR로 분할하고, Codex P2(`nginx.conf` `/index.html`·`/assets/` 보안 헤더 상속), `frontend/.dockerignore`(컨텍스트 `110.83MB → 1.96kB`), `node:24-alpine` 빌더(npm 10 `edgesOut` 오류 해결) 및 Gemini 사소한 제안 2건(`RoleHeroBar` 직무 전환 시 펼침 초기화, `handleCloseThemeDrawer` `useCallback`) 반영 | `npm run typecheck`·`npm test`(`9/9`)·`npm run build`(`vite v8.4.5`, 156ms)·`app.css` 하드코딩 색상 0건·`docker compose config -q`·`roleatlas-p4-smoke` Docker Compose 종단 기동(`postgres`/`backend`/`nginx` healthy, `/`, `/assets/*` 보안 헤더 3종, `/roles/BACKEND` SPA 폴백, `/api/v1/health` `UP`, `/roles` 10종, `/demand` `200`, 이후 `down -v` 정리) 통과 |
 
 ## 검증 기록
 
@@ -60,10 +61,12 @@
 | Phase 2 백엔드 빌드·단위·Testcontainers 통합 테스트 | `./gradlew clean test bootJar --no-daemon` 통과 (`36/36`, 컴파일 경고 0건 — 단위 `17`: `HtmlTextCleanerTest` 3, `PiiMaskingServiceTest` 1, `JobMetadataClassifierTest` 4, `ResponsibilitiesFingerprintServiceTest` 2, `ExtractionPromptBuilderTest` 1, `GroundingVerifierTest` 3, `RateLimitClassifierTest` 3 / 통합 `19`: `SchemaAndSourceSyncIntegrationTest` 2, `AtsCollectorPipelineIntegrationTest` 7, `BatchOnceProfileIntegrationTest` 1, `LlmExtractionPipelineIntegrationTest` 5, `DemandAggregationIntegrationTest` 1, `RateLimitAndProviderWiringIntegrationTest` 1, `GoogleGenAiRetryDisabledIntegrationTest` 2) |
 | 26개사 라이브 ATS 1회 실측 (`ROLEATLAS_LLM_PROVIDER=none`) | `roleatlas-backend-0.0.1-SNAPSHOT.jar --spring.profiles.active=batch-once` (임시 PostgreSQL 17) 통과: `26/26` 보드 성공(Greenhouse `14/14`, Lever `4/4`, Ashby `8/8`), `WARN/ERROR 0건`, 국내 공고 `661건` 적재(IT `213` · NON_IT `448`, `sources=661`, `merged=0`) |
 | Phase 3 백엔드 빌드·단위·MockMvc Testcontainers 통합 테스트 | `./gradlew test bootJar --no-daemon` 통과 (`42/42`, `fail=0`, `err=0`, `skip=0`, 컴파일 경고 0건 — 신규 `RoleDashboardApiIntegrationTest` 6건 포함) |
+| Phase 4 프런트엔드 타입 검사·단위 테스트·빌드·Docker Compose E2E | `npm run typecheck` 통과(오류 0건), `npm test` 통과(`9/9` — `App.test.tsx` 8건 + `ThemeSettingsDrawer.test.tsx` 1건), `npm run build` 통과(`vite v8.4.5`, 156ms), `app.css` 하드코딩 색상 0건, `docker compose config -q` 통과, `roleatlas-p4-smoke` 종단 기동(`ROLEATLAS_LLM_PROVIDER=none`, 포트 `18080`: 3개 컨테이너 Healthy, `/`·`/assets/*` 보안 헤더 3종 확인, `/roles/BACKEND` SPA 폴백, `/api/v1/health` `UP`, `/roles` 10종, `/demand` `200`, 종료 후 `down -v` 정리 완료) |
 
 ## 다음 작업자에게
 
-- Phase 1(`#22`, `e2e326b`), Phase 2(`#28`, `5ad0a04`), 26개사 라이브 ATS 1회 실측(`26/26` 보드 성공, 국내 `661건`, `WARN/ERROR 0건`), Phase 3(`#31`, `666f6f2`, `app/github-actions` 자동 머지) 및 리뷰 게이트 안정화(`#32` `0307b52`, `#33` `3247a84`)가 모두 `main`에 반영되었다. 다음 단계는 **Phase 4**(`frontend/` React + TypeScript + Vite 8 SPA + Nginx Docker Compose 통합)이며, 착수 전 ① 프런트엔드 신규 라이브러리 도입 승인과 ② [디자인 가이드](../../DESIGN.md) 기준 시안(시안 A / 시안 B / Remix SaaS 프로토타입) 결정을 확인한다.
-- 변경 등급 및 자동 머지 기준은 [REVIEW.md](../../../REVIEW.md)와 [하네스 운영 기준](../../harness.md)을 따른다. `risk:medium` PR은 `RoleAtlas` CI 완료 후 `workflow_run` → `gemini-helium` 동기 리뷰(`blocking 0건` & `overall != "red"`) 통과 시 비차단 지적을 본문으로 이동해 자동 머지된다.
-- 아직 `docker compose up` 전체 컨테이너 기동과 실측 공고 20~30건 LLM(`gemini-3.5-flash-lite`) 품질·속도 평가는 수행하지 않았으므로 Phase 4 통합 검증에서 함께 확인한다.
-- 외부 공개 배포 전까지 공개 ATS 3종 제3자 재사용 약관 확인, 기본 LLM 공급자 실측 평가, 호스팅 서버 벤더 선정을 마무리한다.
+- Phase 1(`#22`, `e2e326b`), Phase 2(`#28`, `5ad0a04`), 26개사 라이브 ATS 1회 실측(`26/26` 보드 성공, 국내 `661건`, `WARN/ERROR 0건`), Phase 3(`#31`, `666f6f2`, `app/github-actions` 자동 머지), 하네스 리뷰 게이트 안정화(`#32` `0307b52`, `#33` `3247a84`), Phase 4(`#36` `86ff95b`, `#37` `1a09dc4`, PR 3/3) 구현과 Docker Compose 종단 기동(`nginx → backend → postgres`, `ROLEATLAS_LLM_PROVIDER=none`) 검증이 완료되었다.
+- 아직 미검증/후속 항목:
+  1. 실측 공고 20~30건 대상 실제 LLM(`gemini-3.5-flash-lite`) 추출 품질·속도 평가.
+  2. 외부 공개 배포 전 공개 ATS 3종 제3자 재사용 약관 최종 확인 및 호스팅 서버 벤더 선정.
+  3. (선택) `.github/workflows/harness.yml`에 `frontend` 타입 검사·테스트·빌드 잡 추가(`risk:high` 별도 하네스 PR).
