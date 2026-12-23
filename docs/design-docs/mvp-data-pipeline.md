@@ -17,7 +17,7 @@
 2. **공개 ATS 3종 수집 (`AtsCollectorService`, Spring 내장 `RestClient`)**
    - 앱 기동 시 설정 파일(`ats-sources.yml`)의 초기 26개사 화이트리스트를 `ats_company_sources` 테이블에 멱등 동기화(`UPSERT`)한다.
    - `ats_company_sources`(enabled = `true`)를 순회하며 Greenhouse·Lever·Ashby 무인증 공개 JSON API를 호출한다.
-   - **국내 텍스트 공고(IT 및 비개발 전체)** 를 수집하고(해외 공고·이미지 전용 공고 제외), **규칙 기반 1차 판별(LLM 호출 0회)** 로 초기 `job_domain`(`IT` / `NON_IT`)을 기록해 추출 우선순위 큐를 구성한다.
+   - **국내 텍스트 공고(IT 및 비개발 전체)** 를 수집하고(해외 공고·이미지 전용 공고·인재풀/상시 채용 관심 등록 공고 제외), **규칙 기반 1차 판별(LLM 호출 0회)** 로 초기 `job_domain`(`IT` / `NON_IT`)을 기록해 추출 우선순위 큐를 구성한다. 기존에 이미 저장된 인재풀 공고는 라이브 피드에 남아 있어도 출처를 비활성화하고 `markClosedAndExcluded`로 마감·집계 제외(요건 삭제)한다.
    - 이번 실행에서 성공적으로 조회된 보드의 기존 활성 공고 중 응답에 없는 항목은 `job_posting_sources.is_active = FALSE`로 갱신하고, 연결된 모든 소스가 비활성이면 `job_postings.status = 'CLOSED'`와 `closed_at`을 기록한다.
 3. **중복 제거 및 변경 감지 (`DeduplicationService`)**
    - 먼저 기업명, 정규화한 직무명, 부서/차수(`department`), 모집 구간으로 **후보 매칭 키(`dedup_candidate_key`, 비유니크 인덱스)** 를 산출해 동일 후보군을 좁힌다.
@@ -33,9 +33,10 @@
    - 반환된 각 항목(`itemType`, `requirementType`, `originalSpelling`, `evidenceQuote`)에 대해 메모리 안의 정제 본문과 **원문 대조 검증(grounding check)** 을 수행한다. 공고 본문에 근거가 없거나 단순 팀·회사 기술 소개 문맥(`Kubernetes` 사례)이면 폐기한다.
    - **원문 문장 미저장 안전선([ADR 0001](../decisions/0001-job-posting-sources.md))**: 근거 검증이 끝나면 `quote_storage_allowed = FALSE`(MVP 공개 ATS 기본값)인 공고는 `evidence_snippet`을 `NULL`로 저장하고 메모리 본문을 즉시 폐기한다. 영구 테이블에는 구조화 결과·원문 표기·원문 링크·마감 상태만 남는다.
 6. **기술 정규화 및 직무 분류 (`NormalizationService`)**
-   - `skills`·`skill_aliases` 사전으로 대소문자·약칭·버전·동일 학습 축(`Java 17` → `Java`, `Spring Boot` → `Spring`, `React.js`/`ReactJS` → `React`)을 대표 이름으로 매핑하고 원문 표기(`original_spelling`)를 보존한다.
+   - `skills`·`skill_aliases` 사전(Flyway `V1` + `V2__expand_skill_aliases.sql` 확장 및 기존 요건·스냅샷 백필)으로 대소문자·약칭·버전·동일 학습 축(`Java 17` → `Java`, `Spring Boot` → `Spring`, `React.js`/`ReactJS` → `React`, `React Query` → `TanStack Query`, `Protocol Buffers` → `Protobuf`, `WebSockets` → `WebSocket`, `React Testing Library` → `Testing Library`)을 대표 이름으로 매핑하고 원문 표기(`original_spelling`)를 보존한다.
+   - 복합 슬래시 표기(`Beam/Spark`, `Java/Kotlin` 등)는 모든 조각이 사전에 존재할 때 개별 기술로 분리하고(`CI/CD`·`TCP/IP` 등 단일 개념은 보존), 동적 별칭 재사용 전에도 비역량 `COMPETENCY`(문장형·학위·경력·어학·쉼표 나열) 필터와 슬래시 분리를 적용한다.
    - 별도 학습 축(`React` vs `Next.js`, `AWS` vs `EC2`/`S3`/`RDS`)은 합치지 않는다.
-   - `job_requirements`에 `(posting_id, skill_id, requirement_type)` 유니크 키로 저장한다. 대표 사례의 `Docker`처럼 필수·우대에 모두 등장하면 `REQUIRED` 1행과 `PREFERRED` 1행을 각각 저장한다.
+   - `job_requirements`에 `(posting_id, skill_id, requirement_type)` 유니크 키로 저장한다. 대표 사례의 `Docker`처럼 필수·우대에 모두 등장하면 `REQUIRED` 1행과 `PREFERRED` 1행을 각각 저장한다. 동일 공고·스킬에 `REQUIRED` 또는 `PREFERRED`가 있으면 중복 `UNSPECIFIED`는 제거한다.
    - 대표 IT 직무 축(`role_category_code`: 예: `BACKEND`, 미매칭 시 `OTHER`)과 경력 구분(`seniority_level`)을 `job_postings`에 기록하고 `extraction_status = 'EXTRACTED'`로 전이한다.
 7. **최근 6개월 누적 수요 집계 (`AggregationService`)**
    - 이번 배치에서 변경이 있었거나 재집계가 필요하면 PostgreSQL 집계 SQL을 트랜잭션으로 실행해 `role_summary_snapshots`와 `role_item_demand_snapshots`를 갱신한다.
@@ -51,7 +52,7 @@
 | 추출 체크포인트 (`PENDING` / `EXTRACTED` / `FAILED_SCHEMA` / `FAILED_FATAL`) | `DeduplicationService` · `LlmExtractionService` · `job_postings` | 신규·본문 변경 시 `PENDING`, 검증·저장 완료 시 `EXTRACTED` (미확인 출처 본문은 DB 미저장·메모리 즉시 폐기) |
 | 사전 집계 스냅샷 | `AggregationService` · `role_*_snapshots` | 배치 종료 시점(부분 추출 완료 후에도 최신 `EXTRACTED` 기준으로 갱신 가능) |
 
-### PostgreSQL 스키마 설계 (Flyway `V1__init_schema.sql`)
+### PostgreSQL 스키마 설계 (Flyway `V1__init_schema.sql` · `V2__expand_skill_aliases.sql`)
 
 Spring Data JPA는 `ddl-auto: validate`로 검증만 수행하고, 스키마 변경은 Flyway 마이그레이션이 단일 원본으로 소유한다.
 
@@ -101,7 +102,8 @@ Spring Data JPA는 `ddl-auto: validate`로 검증만 수행하고, 스키마 변
   4. **화이트리스트·중복 임계값·패키지 구조**: `ats-sources.yml` 기동 시 DB 멱등 동기화 / 동일 후보군 내 주요 업무 토큰 **Jaccard 유사도 `>= 0.80`** / 도메인 중심 + 내부 필요 계층 하위 폴더(`posting`, `collector`, `dedup`, `extraction`, `aggregation`, `api`, `common`).
   5. **백엔드 의존성 승인 완료**: Spring Boot `4.2.0`, Spring AI `2.1.0`, Flyway, PostgreSQL JDBC, `Jsoup`, Testcontainers 도입 승인 완료.
   6. **실측 LLM 추출 평가 완료 (`gemini-3.5-flash-lite`, 2026-12-23)**: 6개사·3종 ATS 32건(`IT` 26 · `NON_IT` 6) 대상으로 실측 실행해 `32/32 EXTRACTED`, `503` 일시 스파이크 11회 자동 복구, 평균 약 4.6초/건(페이싱·백오프 제외), `schemaFailed=0`, `429=0`, `evidence_snippet IS NOT NULL` 0건을 확인했다.
-- **남은 미결 사항**: 공개 ATS 3종 제3자 재사용 약관 최종 확인(외부 공개 전 필수 게이트), 직무 역량 세부 분류 체계 및 실측에서 확인된 별칭·역량 경계 보완(`React Query`/`TanStack Query`, `Protobuf`/`Protocol Buffers`, `WebSocket`/`WebSockets`, `React Testing Library`/`Testing Library`, `Beam/Spark`, 문장형 `COMPETENCY` 등).
+  7. **실측 기반 추출 품질·별칭 1차 보완 완료 (`#45`, `cff55b2`, 2026-12-24)**: `V2__expand_skill_aliases.sql`(별칭 확장 및 기존 V1 요건·복합 슬래시·스냅샷 분모/분자 백필), `NormalizationService` 슬래시 분리·비역량 필터·중복 `UNSPECIFIED` 제거·동적 별칭 가드, `ExtractionPromptBuilder` 지침 보강, 인재풀 공고 필터 및 기존 저장 인재풀 공고 마감·집계 제외를 반영했다.
+- **남은 미결 사항**: 공개 ATS 3종 제3자 재사용 약관 최종 확인(외부 공개 전 필수 게이트), 직무 역량 세부 분류 체계.
 
 ## 검증
 
