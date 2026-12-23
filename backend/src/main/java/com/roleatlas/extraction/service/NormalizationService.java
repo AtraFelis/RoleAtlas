@@ -44,9 +44,14 @@ public class NormalizationService {
                     + "|\\bexperience\\s+of\\s+\\d+\\+?\\s*years?\\b"
                     + "|^(?:at\\s+least\\s+|minimum\\s+(?:of\\s+)?|min\\.?\\s+|over\\s+)?\\d+\\+?\\s*(?:(?:to|-|–|~)\\s*\\d+\\+?\\s*)?(?:years?|yrs?)\\+?$"
                     + "|^\\d+\\+?\\s*(?:[~\\-–]\\s*\\d+\\s*)?년(?:\\s*이상|\\+)?$"
+                    + "|^(?:(?:relevant|professional|industry|work|practical|hands-?on|prior|proven|strong|solid|extensive|commercial|production|real-?world|related|similar|general|overall)\\s+)*(?:(?:software|application|web|backend|back-?end|frontend|front-?end|full-?stack|mobile|engineering|development|programming|coding|technical|industry|work|professional|it|sw)\\s+)*experience$"
+                    + "|^(?:(?:관련|실무|개발|업무|현업|유관|소프트웨어\\s*개발|엔지니어링)\\s*)+(?:경력|경험)$"
     );
     private static final Pattern LANGUAGE_REQUIREMENT_PATTERN = Pattern.compile(
             "(?i)^(?:korean\\s+and\\s+english|english\\s+and\\s+korean|bilingual|한국어\\s*및\\s*영어)$"
+                    + "|^(?:(?:fluent|native|proficient|business(?:-level)?|working|conversational|professional(?:\\s+working)?|strong|excellent|good|written\\s+and\\s+spoken|verbal\\s+and\\s+written)\\s+)+(?:in\\s+)?(?:english|korean|japanese|chinese|mandarin)(?:\\s+(?:proficiency|fluency|skills?|communication|ability|language))?$"
+                    + "|^(?:english|korean|japanese|chinese|mandarin)\\s+(?:proficiency|fluency|skills?|communication(?:\\s+skills?)?|ability|language(?:\\s+skills?)?)$"
+                    + "|^(?:비즈니스\\s*|원어민\\s*수준의?\\s*|능통한\\s*)?(?:영어|한국어|일본어|중국어)(?:\\s*(?:능통|능력|회화|커뮤니케이션|구사\\s*능력|가능자?))?$"
     );
     private static final int MAX_ORIGINAL_SPELLING_LENGTH = 200;
     private static final int MAX_CANONICAL_NAME_LENGTH = 120;
@@ -176,9 +181,9 @@ public class NormalizationService {
         if (requestedType == SkillItemType.TECH_STACK
                 && originalDisplay.contains("/")
                 && !ATOMIC_SLASH_SKILLS.contains(normalizedOriginalKey)) {
-            Optional<Skill> slashSkillCheck = normalizedSkillKey.equals(normalizedOriginalKey)
-                    ? Optional.empty()
-                    : skillMatch;
+            boolean sameSkill = originalMatch.isPresent() && skillMatch.isPresent()
+                    && originalMatch.get().getId().equals(skillMatch.get().getId());
+            Optional<Skill> slashSkillCheck = sameSkill ? Optional.empty() : skillMatch;
             SlashSplitResult splitResult = trySplitCompoundSlash(originalDisplay, slashSkillCheck);
             if (splitResult.status() == SlashSplitStatus.MATCHED) {
                 return splitResult.skills();

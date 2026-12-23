@@ -497,7 +497,7 @@ class LlmExtractionPipelineIntegrationTest extends PostgresIntegrationTestBase {
                 "ML Research Scientist", JobDomain.IT, "comp-key-1", now
         );
 
-        String body = "자격 요건: 머신러닝 기반 제품이나 서비스를 개발하고 개선한 경력, 머신러닝 및 관련 분야의 박사 학위, 추천 시스템, 강화학습, LLM 및 AI Agent, software development experience across backend, frontend, or full-stack systems, Korean and English, B.S. degree in Computer Science, M.S. degree, Ph.D. degree, 3+ years of relevant experience, 5 years experience, 3년 이상 관련 경력, 5+ years, 3–5 years, 3년 이상, 3~5년, system design, contrastive learning.";
+        String body = "자격 요건: 머신러닝 기반 제품이나 서비스를 개발하고 개선한 경력, 머신러닝 및 관련 분야의 박사 학위, 추천 시스템, 강화학습, LLM 및 AI Agent, software development experience across backend, frontend, or full-stack systems, Korean and English, B.S. degree in Computer Science, M.S. degree, Ph.D. degree, 3+ years of relevant experience, 5 years experience, 3년 이상 관련 경력, 5+ years, 3–5 years, 3년 이상, 3~5년, professional experience, software development experience, 실무 경험, English proficiency, business-level English, 비즈니스 영어, system design, contrastive learning.";
         MockChatModelConfig.RESPONSES.add("""
                 {
                   "jobDomain": "IT",
@@ -519,6 +519,12 @@ class LlmExtractionPipelineIntegrationTest extends PostgresIntegrationTestBase {
                     {"itemType":"COMPETENCY","requirementType":"REQUIRED","skillName":"3–5 years","originalSpelling":"3–5 years","evidenceQuote":"3–5 years","requirementContext":true},
                     {"itemType":"COMPETENCY","requirementType":"REQUIRED","skillName":"3년 이상","originalSpelling":"3년 이상","evidenceQuote":"3년 이상","requirementContext":true},
                     {"itemType":"COMPETENCY","requirementType":"REQUIRED","skillName":"3~5년","originalSpelling":"3~5년","evidenceQuote":"3~5년","requirementContext":true},
+                    {"itemType":"COMPETENCY","requirementType":"REQUIRED","skillName":"professional experience","originalSpelling":"professional experience","evidenceQuote":"professional experience","requirementContext":true},
+                    {"itemType":"COMPETENCY","requirementType":"REQUIRED","skillName":"software development experience","originalSpelling":"software development experience","evidenceQuote":"software development experience","requirementContext":true},
+                    {"itemType":"COMPETENCY","requirementType":"REQUIRED","skillName":"실무 경험","originalSpelling":"실무 경험","evidenceQuote":"실무 경험","requirementContext":true},
+                    {"itemType":"COMPETENCY","requirementType":"REQUIRED","skillName":"English proficiency","originalSpelling":"English proficiency","evidenceQuote":"English proficiency","requirementContext":true},
+                    {"itemType":"COMPETENCY","requirementType":"REQUIRED","skillName":"business-level English","originalSpelling":"business-level English","evidenceQuote":"business-level English","requirementContext":true},
+                    {"itemType":"COMPETENCY","requirementType":"REQUIRED","skillName":"비즈니스 영어","originalSpelling":"비즈니스 영어","evidenceQuote":"비즈니스 영어","requirementContext":true},
                     {"itemType":"COMPETENCY","requirementType":"REQUIRED","skillName":"system design","originalSpelling":"system design","evidenceQuote":"system design, contrastive learning","requirementContext":true},
                     {"itemType":"COMPETENCY","requirementType":"PREFERRED","skillName":"contrastive learning","originalSpelling":"contrastive learning","evidenceQuote":"system design, contrastive learning","requirementContext":true}
                   ]
@@ -597,7 +603,7 @@ class LlmExtractionPipelineIntegrationTest extends PostgresIntegrationTestBase {
         ));
 
         try {
-            String body = "자격 요건: 3+ years of relevant experience, 5+ years, Java/Kotlin, Beam/Spark, CI/CD, system design.";
+            String body = "자격 요건: 3+ years of relevant experience, 5+ years, Java/Kotlin 1.9, Beam/Spark, CI/CD, system design.";
             MockChatModelConfig.RESPONSES.add("""
                     {
                       "jobDomain": "IT",
@@ -606,8 +612,8 @@ class LlmExtractionPipelineIntegrationTest extends PostgresIntegrationTestBase {
                       "requirements": [
                         {"itemType":"COMPETENCY","requirementType":"REQUIRED","skillName":"3+ years of relevant experience","originalSpelling":"3+ years of relevant experience","evidenceQuote":"3+ years of relevant experience","requirementContext":true},
                         {"itemType":"COMPETENCY","requirementType":"REQUIRED","skillName":"5+ years","originalSpelling":"5+ years","evidenceQuote":"5+ years","requirementContext":true},
-                        {"itemType":"TECH_STACK","requirementType":"REQUIRED","skillName":"Java/Kotlin","originalSpelling":"Java/Kotlin","evidenceQuote":"Java/Kotlin, Beam/Spark","requirementContext":true},
-                        {"itemType":"TECH_STACK","requirementType":"PREFERRED","skillName":"Beam/Spark","originalSpelling":"Beam/Spark","evidenceQuote":"Java/Kotlin, Beam/Spark","requirementContext":true},
+                        {"itemType":"TECH_STACK","requirementType":"REQUIRED","skillName":"Java/Kotlin","originalSpelling":"Java/Kotlin 1.9","evidenceQuote":"Java/Kotlin 1.9, Beam/Spark","requirementContext":true},
+                        {"itemType":"TECH_STACK","requirementType":"PREFERRED","skillName":"Beam/Spark","originalSpelling":"Beam/Spark","evidenceQuote":"Java/Kotlin 1.9, Beam/Spark","requirementContext":true},
                         {"itemType":"TECH_STACK","requirementType":"REQUIRED","skillName":"CI/CD","originalSpelling":"CI/CD","evidenceQuote":"CI/CD, system design","requirementContext":true},
                         {"itemType":"COMPETENCY","requirementType":"REQUIRED","skillName":"system design","originalSpelling":"system design","evidenceQuote":"CI/CD, system design","requirementContext":true}
                       ]

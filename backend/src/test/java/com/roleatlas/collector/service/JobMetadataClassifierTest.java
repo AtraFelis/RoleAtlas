@@ -110,10 +110,14 @@ class JobMetadataClassifierTest {
         assertThat(classifier.isTalentPoolPosting("채용관심등록 Expression of Interest: Software Engineer - Korea")).isTrue();
         assertThat(classifier.isTalentPoolPosting("General Application - Engineering")).isTrue();
         assertThat(classifier.isTalentPoolPosting("Talent Pool (Backend)")).isTrue();
+        assertThat(classifier.isTalentPoolPosting("Join our Talent Network - Korea")).isTrue();
         assertThat(classifier.isTalentPoolPosting("상시 인재풀 등록")).isTrue();
 
         assertThat(classifier.isTalentPoolPosting("General Engineer")).isFalse();
         assertThat(classifier.isTalentPoolPosting("Senior Backend Engineer")).isFalse();
         assertThat(classifier.isTalentPoolPosting("Software Engineer Intern (3 months)")).isFalse();
+        assertThat(classifier.isTalentPoolPosting("Backend Engineer (상시 인재 채용)")).isFalse();
+        assertThat(classifier.isTalentPoolPosting("Talent Network Engineer")).isFalse();
+        assertThat(classifier.isTalentPoolPosting("Software Engineer, General Application Platform")).isFalse();
     }
 }

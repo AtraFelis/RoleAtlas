@@ -318,77 +318,281 @@ SELECT alias_normalized, target_skill_id
 FROM _v2_alias_map
 ON CONFLICT (alias_normalized) DO UPDATE SET skill_id = EXCLUDED.skill_id;
 
--- Refresh role_item_demand_snapshots for impacted skills using the same KST 6-month window as AggregationService.
-DELETE FROM role_item_demand_snapshots ds
-WHERE ds.skill_id IN (
-    SELECT old_skill_id FROM _v2_skill_remap
-    UNION
-    SELECT target_skill_id FROM _v2_skill_remap
-);
+-- Backfill existing dynamically registered compound slash-separated TECH_STACK skills (e.g. 'Java/Kotlin', 'Beam/Spark').
+-- Preserves atomic concepts ('CI/CD', 'TCP/IP', 'PL/SQL', 'UI/UX', 'I/O') and curated V2 canonical targets.
+CREATE TEMP TABLE _v2_compound_split (
+    old_skill_id     BIGINT       NOT NULL,
+    part_ord         INT          NOT NULL,
+    part_spelling    VARCHAR(120) NOT NULL,
+    target_skill_id  BIGINT       NOT NULL,
+    target_item_type VARCHAR(32)  NOT NULL,
+    PRIMARY KEY (old_skill_id, part_ord)
+) ON COMMIT DROP;
 
-WITH impacted_targets AS (
-    SELECT DISTINCT target_skill_id FROM _v2_skill_remap
-),
-item_counts AS (
+WITH candidate_skills AS (
     SELECT
-        rs.role_code,
-        jr.skill_id,
-        s.item_type,
-        COUNT(DISTINCT jr.posting_id)::int AS total_count,
-        COUNT(DISTINCT CASE WHEN jr.requirement_type = 'REQUIRED' THEN jr.posting_id END)::int AS required_count,
-        COUNT(DISTINCT CASE WHEN jr.requirement_type = 'PREFERRED' THEN jr.posting_id END)::int AS preferred_count,
-        rs.total_postings,
-        rs.computed_at
-    FROM role_summary_snapshots rs
-    JOIN job_postings p
-      ON COALESCE(NULLIF(p.role_category_code, ''), 'OTHER') = rs.role_code
-     AND p.job_domain = 'IT'
-     AND p.extraction_status = 'EXTRACTED'
-     AND p.aggregation_base_at >= ((rs.computed_at AT TIME ZONE 'Asia/Seoul') - INTERVAL '6 months') AT TIME ZONE 'Asia/Seoul'
-     AND p.aggregation_base_at <= rs.computed_at
-    JOIN job_requirements jr ON jr.posting_id = p.id
-    JOIN impacted_targets it ON it.target_skill_id = jr.skill_id
-    JOIN skills s ON s.id = jr.skill_id
-    GROUP BY rs.role_code, jr.skill_id, s.item_type, rs.total_postings, rs.computed_at
+        s.id AS old_skill_id,
+        string_to_array(s.canonical_name, '/') AS raw_parts
+    FROM skills s
+    WHERE s.item_type = 'TECH_STACK'
+      AND s.canonical_name LIKE '%/%'
+      AND lower(regexp_replace(trim(s.canonical_name), '\s+', ' ', 'g')) NOT IN (
+          'ci/cd', 'ci / cd', 'tcp/ip', 'pl/sql', 'ui/ux', 'i/o'
+      )
+      AND NOT EXISTS (
+          SELECT 1 FROM _v2_alias_map tm WHERE tm.target_skill_id = s.id
+      )
+),
+split_parts AS (
+    SELECT
+        cs.old_skill_id,
+        u.ord::int AS part_ord,
+        btrim(u.tok) AS part_spelling,
+        lower(regexp_replace(btrim(u.tok), '\s+', ' ', 'g')) AS part_key,
+        regexp_replace(lower(regexp_replace(btrim(u.tok), '\s+', ' ', 'g')), '\s+v?\d+(?:\.\d+)*\+?$', '') AS part_stripped_key,
+        array_length(cs.raw_parts, 1) AS total_parts
+    FROM candidate_skills cs
+    CROSS JOIN LATERAL unnest(cs.raw_parts) WITH ORDINALITY AS u(tok, ord)
+    WHERE array_length(cs.raw_parts, 1) BETWEEN 2 AND 4
+),
+matched_parts AS (
+    SELECT
+        sp.old_skill_id,
+        sp.part_ord,
+        sp.part_spelling,
+        sp.total_parts,
+        COALESCE(sa_direct.skill_id, sa_stripped.skill_id) AS target_skill_id,
+        ts.item_type AS target_item_type
+    FROM split_parts sp
+    LEFT JOIN skill_aliases sa_direct ON sa_direct.alias_normalized = sp.part_key
+    LEFT JOIN skill_aliases sa_stripped ON sa_stripped.alias_normalized = sp.part_stripped_key
+    LEFT JOIN skills ts ON ts.id = COALESCE(sa_direct.skill_id, sa_stripped.skill_id)
+    WHERE sp.part_spelling <> ''
 )
-INSERT INTO role_item_demand_snapshots (
-    role_code,
-    skill_id,
-    item_type,
-    total_count,
-    total_pct,
-    required_count,
-    required_pct,
-    preferred_count,
-    preferred_pct,
-    computed_at
+INSERT INTO _v2_compound_split (old_skill_id, part_ord, part_spelling, target_skill_id, target_item_type)
+SELECT mp.old_skill_id, mp.part_ord, LEFT(mp.part_spelling, 120), mp.target_skill_id, mp.target_item_type
+FROM matched_parts mp
+WHERE mp.target_skill_id IS NOT NULL
+  AND mp.target_skill_id <> mp.old_skill_id
+  AND mp.old_skill_id IN (
+      SELECT old_skill_id
+      FROM matched_parts
+      GROUP BY old_skill_id, total_parts
+      HAVING COUNT(*) = total_parts
+         AND COUNT(target_skill_id) = total_parts
+         AND BOOL_AND(target_skill_id <> old_skill_id)
+  );
+
+INSERT INTO job_requirements (
+    posting_id, skill_id, item_type, requirement_type, original_spelling, evidence_snippet
 )
 SELECT
-    ic.role_code,
-    ic.skill_id,
-    ic.item_type,
-    ic.total_count,
-    CASE
-        WHEN ic.total_postings = 0 THEN NULL
-        ELSE ROUND((ic.total_count::numeric * 100.0) / ic.total_postings, 2)
-    END,
-    ic.required_count,
-    CASE
-        WHEN ic.total_postings = 0 THEN NULL
-        ELSE ROUND((ic.required_count::numeric * 100.0) / ic.total_postings, 2)
-    END,
-    ic.preferred_count,
-    CASE
-        WHEN ic.total_postings = 0 THEN NULL
-        ELSE ROUND((ic.preferred_count::numeric * 100.0) / ic.total_postings, 2)
-    END,
-    ic.computed_at
-FROM item_counts ic;
+    jr.posting_id,
+    cs.target_skill_id,
+    cs.target_item_type,
+    jr.requirement_type,
+    LEFT(
+        (
+            SELECT string_agg(tok, ', ' ORDER BY first_ord)
+            FROM (
+                SELECT btrim(u.tok) AS tok, MIN(cs2.part_ord) AS first_ord
+                FROM job_requirements jr2
+                JOIN _v2_compound_split cs2 ON cs2.old_skill_id = jr2.skill_id
+                CROSS JOIN LATERAL unnest(string_to_array(cs2.part_spelling, ',')) AS u(tok)
+                WHERE jr2.posting_id = jr.posting_id
+                  AND cs2.target_skill_id = cs.target_skill_id
+                  AND jr2.requirement_type = jr.requirement_type
+                  AND btrim(u.tok) <> ''
+                GROUP BY btrim(u.tok)
+            ) dedup
+        ),
+        200
+    ) AS merged_spelling,
+    (
+        SELECT jr2.evidence_snippet
+        FROM job_requirements jr2
+        JOIN _v2_compound_split cs2 ON cs2.old_skill_id = jr2.skill_id
+        WHERE jr2.posting_id = jr.posting_id
+          AND cs2.target_skill_id = cs.target_skill_id
+          AND jr2.requirement_type = jr.requirement_type
+          AND jr2.evidence_snippet IS NOT NULL
+        ORDER BY jr2.id
+        LIMIT 1
+    ) AS merged_snippet
+FROM job_requirements jr
+JOIN _v2_compound_split cs ON cs.old_skill_id = jr.skill_id
+GROUP BY jr.posting_id, cs.target_skill_id, cs.target_item_type, jr.requirement_type
+ON CONFLICT (posting_id, skill_id, requirement_type) DO UPDATE SET
+    item_type = EXCLUDED.item_type,
+    original_spelling = LEFT(
+        (
+            SELECT string_agg(tok, ', ' ORDER BY first_ord)
+            FROM (
+                SELECT btrim(tok) AS tok, MIN(ord) AS first_ord
+                FROM (
+                    SELECT job_requirements.original_spelling AS val, 0 AS src_ord
+                    UNION ALL
+                    SELECT EXCLUDED.original_spelling AS val, 1 AS src_ord
+                ) vals,
+                LATERAL unnest(string_to_array(vals.val, ',')) WITH ORDINALITY AS u(tok, ord_in_val)
+                CROSS JOIN LATERAL (SELECT vals.src_ord * 10000 + u.ord_in_val AS ord) o
+                WHERE btrim(tok) <> ''
+                GROUP BY btrim(tok)
+            ) dedup
+        ),
+        200
+    ),
+    evidence_snippet = COALESCE(job_requirements.evidence_snippet, EXCLUDED.evidence_snippet);
+
+DELETE FROM job_requirements jr
+WHERE jr.skill_id IN (SELECT DISTINCT old_skill_id FROM _v2_compound_split);
+
+DELETE FROM skill_aliases sa
+WHERE sa.skill_id IN (SELECT DISTINCT old_skill_id FROM _v2_compound_split);
+
+-- Refresh both role_summary_snapshots and role_item_demand_snapshots from the SAME eligible posting set
+-- whenever V2 remapped or decomposed existing skills, preventing numerator/denominator drift.
+CREATE TEMP TABLE _v2_impacted_skills (
+    skill_id BIGINT PRIMARY KEY
+) ON COMMIT DROP;
+
+INSERT INTO _v2_impacted_skills (skill_id)
+SELECT old_skill_id FROM _v2_skill_remap
+UNION
+SELECT target_skill_id FROM _v2_skill_remap
+UNION
+SELECT old_skill_id FROM _v2_compound_split
+UNION
+SELECT target_skill_id FROM _v2_compound_split;
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM _v2_impacted_skills)
+       AND EXISTS (SELECT 1 FROM role_summary_snapshots) THEN
+
+        WITH eligible AS (
+            SELECT
+                rs.role_code,
+                rs.computed_at,
+                p.id AS posting_id,
+                p.seniority_level,
+                p.original_title
+            FROM role_summary_snapshots rs
+            JOIN job_postings p
+              ON COALESCE(NULLIF(p.role_category_code, ''), 'OTHER') = rs.role_code
+             AND p.job_domain = 'IT'
+             AND p.extraction_status = 'EXTRACTED'
+             AND p.aggregation_base_at >= ((rs.computed_at AT TIME ZONE 'Asia/Seoul') - INTERVAL '6 months') AT TIME ZONE 'Asia/Seoul'
+             AND p.aggregation_base_at <= rs.computed_at
+        ),
+        counts AS (
+            SELECT
+                role_code,
+                COUNT(*)::int AS total_postings,
+                COUNT(*) FILTER (WHERE seniority_level = 'ENTRY_INTERN')::int AS entry_intern_count,
+                COUNT(*) FILTER (WHERE seniority_level = 'JUNIOR')::int AS junior_count,
+                COUNT(*) FILTER (WHERE seniority_level = 'EXPERIENCED')::int AS experienced_count,
+                COUNT(*) FILTER (WHERE seniority_level = 'UNSPECIFIED')::int AS unspecified_count
+            FROM eligible
+            GROUP BY role_code
+        ),
+        titles AS (
+            SELECT
+                role_code,
+                jsonb_agg(original_title ORDER BY cnt DESC, original_title ASC) AS original_titles_json
+            FROM (
+                SELECT role_code, original_title, COUNT(*) AS cnt
+                FROM eligible
+                GROUP BY role_code, original_title
+            ) t
+            GROUP BY role_code
+        )
+        UPDATE role_summary_snapshots rs
+        SET total_postings = COALESCE(c.total_postings, 0),
+            entry_intern_count = COALESCE(c.entry_intern_count, 0),
+            junior_count = COALESCE(c.junior_count, 0),
+            experienced_count = COALESCE(c.experienced_count, 0),
+            unspecified_count = COALESCE(c.unspecified_count, 0),
+            original_titles_json = COALESCE(t.original_titles_json, '[]'::jsonb)
+        FROM (SELECT role_code FROM role_summary_snapshots) roles
+        LEFT JOIN counts c ON c.role_code = roles.role_code
+        LEFT JOIN titles t ON t.role_code = roles.role_code
+        WHERE rs.role_code = roles.role_code;
+
+        DELETE FROM role_item_demand_snapshots;
+
+        WITH eligible AS (
+            SELECT
+                rs.role_code,
+                rs.total_postings,
+                rs.computed_at,
+                p.id AS posting_id
+            FROM role_summary_snapshots rs
+            JOIN job_postings p
+              ON COALESCE(NULLIF(p.role_category_code, ''), 'OTHER') = rs.role_code
+             AND p.job_domain = 'IT'
+             AND p.extraction_status = 'EXTRACTED'
+             AND p.aggregation_base_at >= ((rs.computed_at AT TIME ZONE 'Asia/Seoul') - INTERVAL '6 months') AT TIME ZONE 'Asia/Seoul'
+             AND p.aggregation_base_at <= rs.computed_at
+        ),
+        item_counts AS (
+            SELECT
+                e.role_code,
+                jr.skill_id,
+                s.item_type,
+                COUNT(DISTINCT jr.posting_id)::int AS total_count,
+                COUNT(DISTINCT CASE WHEN jr.requirement_type = 'REQUIRED' THEN jr.posting_id END)::int AS required_count,
+                COUNT(DISTINCT CASE WHEN jr.requirement_type = 'PREFERRED' THEN jr.posting_id END)::int AS preferred_count,
+                e.total_postings,
+                e.computed_at
+            FROM eligible e
+            JOIN job_requirements jr ON jr.posting_id = e.posting_id
+            JOIN skills s ON s.id = jr.skill_id
+            GROUP BY e.role_code, jr.skill_id, s.item_type, e.total_postings, e.computed_at
+        )
+        INSERT INTO role_item_demand_snapshots (
+            role_code,
+            skill_id,
+            item_type,
+            total_count,
+            total_pct,
+            required_count,
+            required_pct,
+            preferred_count,
+            preferred_pct,
+            computed_at
+        )
+        SELECT
+            ic.role_code,
+            ic.skill_id,
+            ic.item_type,
+            ic.total_count,
+            CASE
+                WHEN ic.total_postings = 0 THEN NULL
+                ELSE ROUND((ic.total_count::numeric * 100.0) / ic.total_postings, 2)
+            END,
+            ic.required_count,
+            CASE
+                WHEN ic.total_postings = 0 THEN NULL
+                ELSE ROUND((ic.required_count::numeric * 100.0) / ic.total_postings, 2)
+            END,
+            ic.preferred_count,
+            CASE
+                WHEN ic.total_postings = 0 THEN NULL
+                ELSE ROUND((ic.preferred_count::numeric * 100.0) / ic.total_postings, 2)
+            END,
+            ic.computed_at
+        FROM item_counts ic;
+    END IF;
+END $$;
 
 -- Clean up orphaned old skill rows no longer referenced anywhere.
 DELETE FROM skills s
-USING _v2_skill_remap r
-WHERE s.id = r.old_skill_id
+WHERE s.id IN (
+    SELECT old_skill_id FROM _v2_skill_remap
+    UNION
+    SELECT old_skill_id FROM _v2_compound_split
+)
   AND NOT EXISTS (SELECT 1 FROM job_requirements jr WHERE jr.skill_id = s.id)
   AND NOT EXISTS (SELECT 1 FROM role_item_demand_snapshots ds WHERE ds.skill_id = s.id)
   AND NOT EXISTS (SELECT 1 FROM skill_aliases sa WHERE sa.skill_id = s.id);
