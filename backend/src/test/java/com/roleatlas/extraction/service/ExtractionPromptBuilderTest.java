@@ -30,6 +30,16 @@ class ExtractionPromptBuilderTest {
         assertThat(prompt).contains("[job_posting_data]");
     }
 
+    @Test
+    void systemPromptIncludesRefinedExtractionQualityGuidelines() {
+        String systemPrompt = builder.systemPrompt();
+
+        assertThat(systemPrompt).contains("OAuth", "SSO", "Protobuf", "WebSocket");
+        assertThat(systemPrompt).contains("1-4 words", "<= 40 chars", "박사 학위", "Korean and English");
+        assertThat(systemPrompt).contains("Beam/Spark", "CI/CD", "TCP/IP");
+        assertThat(systemPrompt).contains("do NOT also emit an UNSPECIFIED duplicate");
+    }
+
     private int countOccurrences(String text, String sub) {
         int count = 0;
         int idx = 0;

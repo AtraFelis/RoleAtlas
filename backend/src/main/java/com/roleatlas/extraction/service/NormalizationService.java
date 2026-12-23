@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -33,9 +34,43 @@ public class NormalizationService {
     // Strip only space-separated version suffixes (e.g. "java 17" -> "java", "spring boot 3.2" -> "spring boot").
     // Never strip attached digits in service/spec names like "ec2", "s3", "es6", "next.js".
     private static final Pattern VERSION_SUFFIX_PATTERN = Pattern.compile("\\s+v?\\d+(?:\\.\\d+)*\\+?$");
+    private static final Pattern DEGREE_REQUIREMENT_PATTERN = Pattern.compile(
+            "(?i)(?:박사|석사|학사)\\s*(?:학위|이상|전공|수료|졸업)|^(?:박사|석사|학사)$"
+                    + "|\\b(?:bachelor(?:'s)?|master(?:'s)?|doctorate|doctoral|ph\\.?d\\.?|bs/ms|b\\.s\\.|m\\.s\\.)(?!\\w)(?:\\s+(?:degree|of\\b|in\\b)|$)"
+                    + "|\\b(?:bachelor(?:'s)?|master(?:'s)?|ph\\.?d\\.?|bs/ms|b\\.s\\.|m\\.s\\.)(?!\\w).*\\bdegree\\b"
+                    + "|\\b(?:bs|ms|ba|ma|mba)\\s+(?:degree|in\\b)"
+    );
+    private static final Pattern GENERIC_EXPERIENCE_PATTERN = Pattern.compile(
+            "(?i)(?:개발하고\\s*개선한|관련\\s*분야의?)\\s*경력$"
+                    + "|(?:^|\\s)\\d+\\s*(?:년\\s*이상|[~\\-–]\\s*\\d+\\s*년)\\s*(?:이상의\\s*)?(?:관련\\s*|실무\\s*|개발\\s*)?경력"
+                    + "|\\b\\d+\\+?\\s*(?:(?:to|-|–)\\s*\\d+\\+?\\s*)?years?\\b.*\\bexperience\\b"
+                    + "|\\bexperience\\s+of\\s+\\d+\\+?\\s*years?\\b"
+                    + "|^(?:at\\s+least\\s+|minimum\\s+(?:of\\s+)?|min\\.?\\s+|over\\s+)?\\d+\\+?\\s*(?:(?:to|-|–|~)\\s*\\d+\\+?\\s*)?(?:years?|yrs?)\\+?$"
+                    + "|^\\d+\\+?\\s*(?:[~\\-–]\\s*\\d+\\s*)?년(?:\\s*이상|\\+)?$"
+                    + "|^(?:(?:relevant|professional|industry|work|practical|hands-?on|prior|proven|strong|solid|extensive|commercial|production|real-?world|related|similar|general|overall)\\s+)*(?:(?:software|application|web|backend|back-?end|frontend|front-?end|full-?stack|mobile|engineering|development|programming|coding|technical|industry|work|professional|it|sw)\\s+)*experience$"
+                    + "|^(?:(?:관련|실무|개발|업무|현업|유관|소프트웨어\\s*개발|엔지니어링)\\s*)+(?:경력|경험)$"
+    );
+    private static final Pattern LANGUAGE_REQUIREMENT_PATTERN = Pattern.compile(
+            "(?i)^(?:korean\\s+and\\s+english|english\\s+and\\s+korean|bilingual|한국어\\s*및\\s*영어)$"
+                    + "|^(?:(?:fluent|native|proficient|business(?:-level)?|working|conversational|professional(?:\\s+working)?|strong|excellent|good|written\\s+and\\s+spoken|verbal\\s+and\\s+written)\\s+)+(?:in\\s+)?(?:english|korean|japanese|chinese|mandarin)(?:\\s+(?:proficiency|fluency|skills?|communication|ability|language))?$"
+                    + "|^(?:english|korean|japanese|chinese|mandarin)\\s+(?:proficiency|fluency|skills?|communication(?:\\s+skills?)?|ability|language(?:\\s+skills?)?)$"
+                    + "|^(?:비즈니스\\s*|원어민\\s*수준의?\\s*|능통한\\s*)?(?:영어|한국어|일본어|중국어)(?:\\s*(?:능통|능력|회화|커뮤니케이션|구사\\s*능력|가능자?))?$"
+    );
     private static final int MAX_ORIGINAL_SPELLING_LENGTH = 200;
     private static final int MAX_CANONICAL_NAME_LENGTH = 120;
     private static final int MAX_ALIAS_LENGTH = 150;
+    private static final int MAX_NEW_COMPETENCY_LENGTH = 50;
+    private static final int MAX_NEW_COMPETENCY_WORDS = 6;
+    private static final int MIN_COMPOUND_SLASH_PARTS = 2;
+    private static final int MAX_COMPOUND_SLASH_PARTS = 4;
+    private static final Set<String> ATOMIC_SLASH_SKILLS = Set.of(
+            "ci/cd",
+            "ci / cd",
+            "tcp/ip",
+            "pl/sql",
+            "ui/ux",
+            "i/o"
+    );
 
     private final SkillRepository skillRepository;
     private final SkillAliasRepository skillAliasRepository;
@@ -70,27 +105,42 @@ public class NormalizationService {
         for (ExtractedRequirementItem item : verifiedItems) {
             SkillItemType requestedType = parseSkillItemType(item.itemType());
             RequirementType reqType = parseRequirementType(item.requirementType());
-            Optional<Skill> skillOpt = resolveOrCreateSkillSafely(
+            List<ResolvedSkill> resolvedSkills = resolveOrCreateSkillsSafely(
                     item.skillName(),
                     item.originalSpelling(),
                     item.evidenceQuote(),
                     normalizedBody,
                     requestedType
             );
-            if (skillOpt.isEmpty()) {
-                log.debug("Rejected mismatched skill extraction: skillName='{}', originalSpelling='{}'",
+            if (resolvedSkills.isEmpty()) {
+                log.debug("Rejected mismatched or invalid skill extraction: skillName='{}', originalSpelling='{}'",
                         item.skillName(), item.originalSpelling());
                 continue;
             }
-            Skill skill = skillOpt.get();
-            RequirementKey key = new RequirementKey(skill.getId(), reqType);
-            MergedAccumulator acc = grouped.computeIfAbsent(key, ignored -> new MergedAccumulator(skill, reqType));
-            acc.addOriginalSpelling(item.originalSpelling());
-            acc.addEvidenceQuote(item.evidenceQuote());
+            for (ResolvedSkill resolved : resolvedSkills) {
+                Skill skill = resolved.skill();
+                RequirementKey key = new RequirementKey(skill.getId(), reqType);
+                MergedAccumulator acc = grouped.computeIfAbsent(key, ignored -> new MergedAccumulator(skill, reqType));
+                acc.addOriginalSpelling(resolved.originalSpelling());
+                acc.addEvidenceQuote(item.evidenceQuote());
+            }
+        }
+
+        // Drop redundant UNSPECIFIED rows when the same skill already has REQUIRED or PREFERRED in this posting.
+        Set<Long> explicitSkillIds = new HashSet<>();
+        for (RequirementKey key : grouped.keySet()) {
+            if (key.requirementType() == RequirementType.REQUIRED
+                    || key.requirementType() == RequirementType.PREFERRED) {
+                explicitSkillIds.add(key.skillId());
+            }
         }
 
         List<NormalizedRequirement> results = new ArrayList<>(grouped.size());
         for (MergedAccumulator acc : grouped.values()) {
+            if (acc.requirementType == RequirementType.UNSPECIFIED
+                    && explicitSkillIds.contains(acc.skill.getId())) {
+                continue;
+            }
             results.add(acc.toResult());
         }
         return results;
@@ -98,6 +148,19 @@ public class NormalizationService {
 
     @Transactional
     public Optional<Skill> resolveOrCreateSkillSafely(
+            String rawSkillName,
+            String rawOriginalSpelling,
+            String evidenceQuote,
+            String normalizedBody,
+            SkillItemType requestedType
+    ) {
+        List<ResolvedSkill> resolved = resolveOrCreateSkillsSafely(
+                rawSkillName, rawOriginalSpelling, evidenceQuote, normalizedBody, requestedType
+        );
+        return resolved.size() == 1 ? Optional.of(resolved.getFirst().skill()) : Optional.empty();
+    }
+
+    private List<ResolvedSkill> resolveOrCreateSkillsSafely(
             String rawSkillName,
             String rawOriginalSpelling,
             String evidenceQuote,
@@ -116,25 +179,50 @@ public class NormalizationService {
                 ? originalMatch
                 : findByAliasWithVersionFallback(normalizedSkillKey);
 
+        // 1a) Decompose compound slash-separated TECH_STACK tokens (e.g. "Beam/Spark", "Java/Kotlin")
+        // BEFORE reusing a dynamically registered compound alias, while preserving atomic concepts (e.g. "CI/CD").
+        if (requestedType == SkillItemType.TECH_STACK
+                && originalDisplay.contains("/")
+                && !ATOMIC_SLASH_SKILLS.contains(normalizedOriginalKey)) {
+            boolean sameSkill = originalMatch.isPresent() && skillMatch.isPresent()
+                    && originalMatch.get().getId().equals(skillMatch.get().getId());
+            Optional<Skill> slashSkillCheck = sameSkill ? Optional.empty() : skillMatch;
+            SlashSplitResult splitResult = trySplitCompoundSlash(originalDisplay, slashSkillCheck);
+            if (splitResult.status() == SlashSplitStatus.MATCHED) {
+                return splitResult.skills();
+            }
+            if (splitResult.status() == SlashSplitStatus.CONTRADICTORY) {
+                return List.of();
+            }
+        }
+
         // Reject explicit contradiction between two known canonical skills (e.g. original="Java", skillName="Kubernetes").
         if (originalMatch.isPresent() && skillMatch.isPresent()
                 && !originalMatch.get().getId().equals(skillMatch.get().getId())) {
-            return Optional.empty();
+            return List.of();
         }
 
         if (originalMatch.isPresent()) {
-            return originalMatch;
+            Skill matched = originalMatch.get();
+            if (isRejectedCompetencySkill(matched)) {
+                return List.of();
+            }
+            return List.of(new ResolvedSkill(matched, originalDisplay));
         }
 
         // If originalSpelling is unknown in dictionary but skillName resolves to a known skill:
         // only trust skillName when skillName itself is grounded in quote/body (prevent poisoning).
         if (skillMatch.isPresent()) {
+            Skill matched = skillMatch.get();
+            if (isRejectedCompetencySkill(matched)) {
+                return List.of();
+            }
             String normQuote = groundingVerifier.normalizeForMatch(evidenceQuote);
             String normSkill = groundingVerifier.normalizeForMatch(skillDisplay);
             boolean skillGrounded = !normSkill.isEmpty()
                     && groundingVerifier.containsTermWithBoundaries(normQuote, normSkill)
                     && (normalizedBody.isEmpty() || groundingVerifier.containsTermWithBoundaries(normalizedBody, normSkill));
-            return skillGrounded ? skillMatch : Optional.empty();
+            return skillGrounded ? List.of(new ResolvedSkill(matched, originalDisplay)) : List.of();
         }
 
         // 2) Neither matched an existing alias: create/find canonical skill anchored on originalSpelling.
@@ -143,6 +231,11 @@ public class NormalizationService {
             canonicalCandidate = originalDisplay;
         }
         canonicalCandidate = truncate(canonicalCandidate, MAX_CANONICAL_NAME_LENGTH);
+
+        // Guard against sentence-like, degree, generic experience, comma-list, or language competencies.
+        if (requestedType == SkillItemType.COMPETENCY && !isAcceptableCompetencyLabel(canonicalCandidate)) {
+            return List.of();
+        }
 
         final String finalCanonical = canonicalCandidate;
         Optional<Skill> existingSkill = skillRepository
@@ -156,7 +249,58 @@ public class NormalizationService {
         if (!strippedOriginalKey.equals(normalizedOriginalKey)) {
             registerAliasIfAbsent(strippedOriginalKey, skill);
         }
-        return Optional.of(skill);
+        return List.of(new ResolvedSkill(skill, originalDisplay));
+    }
+
+    private SlashSplitResult trySplitCompoundSlash(String originalDisplay, Optional<Skill> skillMatch) {
+        String[] parts = originalDisplay.split("/", -1);
+        if (parts.length < MIN_COMPOUND_SLASH_PARTS || parts.length > MAX_COMPOUND_SLASH_PARTS) {
+            return SlashSplitResult.notApplicable();
+        }
+        List<ResolvedSkill> resolvedParts = new ArrayList<>(parts.length);
+        Set<Long> resolvedIds = new HashSet<>();
+        for (String part : parts) {
+            String trimmed = part.trim();
+            if (trimmed.isEmpty()) {
+                return SlashSplitResult.notApplicable();
+            }
+            Optional<Skill> partSkill = findByAliasWithVersionFallback(normalizeAliasKey(trimmed));
+            if (partSkill.isEmpty()) {
+                return SlashSplitResult.notApplicable();
+            }
+            resolvedParts.add(new ResolvedSkill(partSkill.get(), trimmed));
+            resolvedIds.add(partSkill.get().getId());
+        }
+        // Anti-poisoning: reject when skillName maps to a known canonical skill absent from the split parts.
+        if (skillMatch.isPresent() && !resolvedIds.contains(skillMatch.get().getId())) {
+            return SlashSplitResult.contradictory();
+        }
+        return SlashSplitResult.matched(resolvedParts);
+    }
+
+    private boolean isRejectedCompetencySkill(Skill skill) {
+        return skill.getItemType() == SkillItemType.COMPETENCY
+                && !isAcceptableCompetencyLabel(skill.getCanonicalName());
+    }
+
+    boolean isAcceptableCompetencyLabel(String candidate) {
+        if (candidate == null || candidate.isBlank()) {
+            return false;
+        }
+        String trimmed = candidate.trim();
+        if (trimmed.length() > MAX_NEW_COMPETENCY_LENGTH) {
+            return false;
+        }
+        if (trimmed.contains(",")) {
+            return false;
+        }
+        String[] words = MULTI_WHITESPACE.split(trimmed);
+        if (words.length > MAX_NEW_COMPETENCY_WORDS) {
+            return false;
+        }
+        return !DEGREE_REQUIREMENT_PATTERN.matcher(trimmed).find()
+                && !GENERIC_EXPERIENCE_PATTERN.matcher(trimmed).find()
+                && !LANGUAGE_REQUIREMENT_PATTERN.matcher(trimmed).find();
     }
 
     public JobDomain parseJobDomain(String raw, JobDomain fallback) {
@@ -275,6 +419,29 @@ public class NormalizationService {
             return "";
         }
         return value.length() <= maxLength ? value : value.substring(0, maxLength);
+    }
+
+    private enum SlashSplitStatus {
+        MATCHED,
+        CONTRADICTORY,
+        NOT_APPLICABLE
+    }
+
+    private record SlashSplitResult(SlashSplitStatus status, List<ResolvedSkill> skills) {
+        private static SlashSplitResult matched(List<ResolvedSkill> skills) {
+            return new SlashSplitResult(SlashSplitStatus.MATCHED, skills);
+        }
+
+        private static SlashSplitResult contradictory() {
+            return new SlashSplitResult(SlashSplitStatus.CONTRADICTORY, List.of());
+        }
+
+        private static SlashSplitResult notApplicable() {
+            return new SlashSplitResult(SlashSplitStatus.NOT_APPLICABLE, List.of());
+        }
+    }
+
+    private record ResolvedSkill(Skill skill, String originalSpelling) {
     }
 
     private record RequirementKey(Long skillId, RequirementType requirementType) {

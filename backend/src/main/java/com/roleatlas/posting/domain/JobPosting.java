@@ -198,6 +198,15 @@ public class JobPosting {
         this.updatedAt = now;
     }
 
+    public void markClosedAndExcluded(Instant now) {
+        this.status = PostingStatus.CLOSED;
+        if (this.closedAt == null) {
+            this.closedAt = now;
+        }
+        this.extractionStatus = ExtractionStatus.FAILED_FATAL;
+        this.updatedAt = now;
+    }
+
     public void markExtracted(
             JobDomain refinedDomain,
             RoleCategoryCode roleCategoryCode,
