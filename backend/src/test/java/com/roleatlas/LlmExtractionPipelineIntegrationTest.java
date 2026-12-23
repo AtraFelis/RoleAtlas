@@ -491,7 +491,7 @@ class LlmExtractionPipelineIntegrationTest extends PostgresIntegrationTestBase {
                 "ML Research Scientist", JobDomain.IT, "comp-key-1", now
         );
 
-        String body = "자격 요건: 머신러닝 기반 제품이나 서비스를 개발하고 개선한 경력, 머신러닝 및 관련 분야의 박사 학위, 추천 시스템, 강화학습, LLM 및 AI Agent, software development experience across backend, frontend, or full-stack systems, Korean and English, B.S. degree in Computer Science, M.S. degree, Ph.D. degree, 3+ years of relevant experience, 5 years experience, 3년 이상 관련 경력, system design, contrastive learning.";
+        String body = "자격 요건: 머신러닝 기반 제품이나 서비스를 개발하고 개선한 경력, 머신러닝 및 관련 분야의 박사 학위, 추천 시스템, 강화학습, LLM 및 AI Agent, software development experience across backend, frontend, or full-stack systems, Korean and English, B.S. degree in Computer Science, M.S. degree, Ph.D. degree, 3+ years of relevant experience, 5 years experience, 3년 이상 관련 경력, 5+ years, 3–5 years, 3년 이상, 3~5년, system design, contrastive learning.";
         MockChatModelConfig.RESPONSES.add("""
                 {
                   "jobDomain": "IT",
@@ -509,6 +509,10 @@ class LlmExtractionPipelineIntegrationTest extends PostgresIntegrationTestBase {
                     {"itemType":"COMPETENCY","requirementType":"REQUIRED","skillName":"3+ years of relevant experience","originalSpelling":"3+ years of relevant experience","evidenceQuote":"3+ years of relevant experience","requirementContext":true},
                     {"itemType":"COMPETENCY","requirementType":"REQUIRED","skillName":"5 years experience","originalSpelling":"5 years experience","evidenceQuote":"5 years experience","requirementContext":true},
                     {"itemType":"COMPETENCY","requirementType":"REQUIRED","skillName":"3년 이상 관련 경력","originalSpelling":"3년 이상 관련 경력","evidenceQuote":"3년 이상 관련 경력","requirementContext":true},
+                    {"itemType":"COMPETENCY","requirementType":"REQUIRED","skillName":"5+ years","originalSpelling":"5+ years","evidenceQuote":"5+ years","requirementContext":true},
+                    {"itemType":"COMPETENCY","requirementType":"REQUIRED","skillName":"3–5 years","originalSpelling":"3–5 years","evidenceQuote":"3–5 years","requirementContext":true},
+                    {"itemType":"COMPETENCY","requirementType":"REQUIRED","skillName":"3년 이상","originalSpelling":"3년 이상","evidenceQuote":"3년 이상","requirementContext":true},
+                    {"itemType":"COMPETENCY","requirementType":"REQUIRED","skillName":"3~5년","originalSpelling":"3~5년","evidenceQuote":"3~5년","requirementContext":true},
                     {"itemType":"COMPETENCY","requirementType":"REQUIRED","skillName":"system design","originalSpelling":"system design","evidenceQuote":"system design, contrastive learning","requirementContext":true},
                     {"itemType":"COMPETENCY","requirementType":"PREFERRED","skillName":"contrastive learning","originalSpelling":"contrastive learning","evidenceQuote":"system design, contrastive learning","requirementContext":true}
                   ]

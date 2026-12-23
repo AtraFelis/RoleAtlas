@@ -42,6 +42,8 @@ public class NormalizationService {
                     + "|(?:^|\\s)\\d+\\s*(?:년\\s*이상|[~\\-–]\\s*\\d+\\s*년)\\s*(?:이상의\\s*)?(?:관련\\s*|실무\\s*|개발\\s*)?경력"
                     + "|\\b\\d+\\+?\\s*(?:(?:to|-|–)\\s*\\d+\\+?\\s*)?years?\\b.*\\bexperience\\b"
                     + "|\\bexperience\\s+of\\s+\\d+\\+?\\s*years?\\b"
+                    + "|^(?:at\\s+least\\s+|minimum\\s+(?:of\\s+)?|min\\.?\\s+|over\\s+)?\\d+\\+?\\s*(?:(?:to|-|–|~)\\s*\\d+\\+?\\s*)?(?:years?|yrs?)\\+?$"
+                    + "|^\\d+\\+?\\s*(?:[~\\-–]\\s*\\d+\\s*)?년(?:\\s*이상|\\+)?$"
     );
     private static final Pattern LANGUAGE_REQUIREMENT_PATTERN = Pattern.compile(
             "(?i)^(?:korean\\s+and\\s+english|english\\s+and\\s+korean|bilingual|한국어\\s*및\\s*영어)$"
