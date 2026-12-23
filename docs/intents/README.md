@@ -15,12 +15,14 @@
 ### 지원자가 자신에게 맞는 공고와 근거를 어떻게 찾을까?
 
 - [INT-009 · 공고 필터링](draft/009-job-filters.md)
+- [INT-018 · 대시보드 직무 탐색 및 키워드 상세 검색](draft/018-dashboard-navigation-and-search.md)
 
 ### 무엇을 더 공부할지 어떻게 판단할까?
 
 - [INT-012 · 기술 스택 연관 분석](draft/012-skill-associations.md)
 - [INT-013 · 직무 간 비교](draft/013-role-comparison.md)
 - [INT-014 · 개인 역량 분석](draft/014-personal-skill-gap.md)
+- [INT-017 · 연차별 역량 격차 비교](draft/017-experience-gap-comparison.md)
 
 ### 기업과 시장의 변화를 어떻게 살펴볼까?
 
