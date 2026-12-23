@@ -47,8 +47,8 @@
 node scripts/check-docs.mjs
 node --test scripts/*.test.mjs
 python3 -B -I scripts/test_review_score.py
-cd backend && ./gradlew test --no-daemon
-cd frontend && npm run typecheck && npm test && npm run build
+(cd backend && ./gradlew test --no-daemon)
+(cd frontend && npm run typecheck && npm test && npm run build)
 ```
 
 - 문서·스킬 변경 시 `node scripts/check-docs.mjs`를 실행하고, 하네스 스크립트·리뷰 게이트 변경 시 `node --test scripts/*.test.mjs`와 `python3 -B -I scripts/test_review_score.py`도 실행한다.

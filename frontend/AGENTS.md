@@ -14,7 +14,7 @@ npm run build       # tsc --noEmit && vite build
 
 ## Architecture
 
-- `src/api/types.ts`, `client.ts`, `queries.ts`: 1:1 typed client for `/api/v1/roles`, `/roles/{roleCode}/demand`, `/roles/{roleCode}/items/{skillId}/evidence`, `/health`. Uses `@tanstack/react-query` v5 (`staleTime: 5m`, `placeholderData: keepPreviousData`, no retry on 4xx).
+- `src/api/types.ts`, `client.ts`, `queries.ts`: 1:1 typed client for `/api/v1/roles`, `/roles/{roleCode}/demand`, `/roles/{roleCode}/items/{skillId}/evidence`, `/health`. Uses `@tanstack/react-query` v5 (`staleTime: 5m`, pagination-only `placeholderData` on evidence queries, no retry on 4xx).
 - `src/data/themes.ts` & `src/styles/tokens.css`: All 8 WCAG 2.2 AA themes (`forest-ochre` default, `forest-dark`, `lavender-press`, `newsprint`, `night-edition`, `gazette-mono`, `swiss-poster`, `riso-pastel`).
 - `src/components/`:
   - `Header.tsx`, `RoleHeroBar.tsx`, `SampleKpiStrip.tsx`, `DemandSection.tsx`, `Footer.tsx`

@@ -24,8 +24,8 @@ Node.js 22 이상을 권장한다. 패키지 설치 없이 프로젝트 루트�
 node scripts/check-docs.mjs
 node --test scripts/*.test.mjs
 python3 -B -I scripts/test_review_score.py
-cd backend && ./gradlew test --no-daemon
-cd frontend && npm run typecheck && npm test && npm run build
+(cd backend && ./gradlew test --no-daemon)
+(cd frontend && npm run typecheck && npm test && npm run build)
 ```
 
 앞 세 명령은 문서·링크·스킬 연결과 하네스·리뷰 게이트 회귀 테스트를, `backend/` 명령은 단위·Testcontainers 통합 테스트를, `frontend/` 명령은 타입 검사·Vitest·Vite 빌드를 실행한다. [PR 리뷰 규칙과 자동 머지 기준](REVIEW.md)과 [하네스 운영 기준](docs/harness.md)을 참고한다.

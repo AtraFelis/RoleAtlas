@@ -125,17 +125,19 @@ describe('RoleAtlas MVP Dashboard', () => {
 
     first.unmount();
 
-    renderApp(['/']);
+    const second = renderApp(['/']);
     expect(
       await screen.findByRole('heading', { level: 1, name: /프런트엔드/ }),
     ).toBeInTheDocument();
+
+    second.unmount();
 
     // Invalid stored role falls back to defaultRoleCode (BACKEND).
     window.localStorage.setItem(SELECTED_ROLE_STORAGE_KEY, 'UNKNOWN_ROLE');
     renderApp(['/']);
     expect(
-      (await screen.findAllByRole('heading', { level: 1, name: /백엔드/ })).length,
-    ).toBeGreaterThanOrEqual(1);
+      await screen.findByRole('heading', { level: 1, name: /백엔드/ }),
+    ).toBeInTheDocument();
   });
 
   it('사례 3: 전체·필수·우대 전환 시 수치가 바뀌고 표본 구성과 갱신 시점이 항상 보인다', async () => {
@@ -276,5 +278,61 @@ describe('RoleAtlas MVP Dashboard', () => {
       ).toBeInTheDocument();
     });
     expect(fetchSpy).toHaveBeenCalled();
+  });
+
+  it('다른 근거 항목으로 전환할 때 이전 항목의 근거 공고를 재사용하지 않는다', async () => {
+    let resolvePostgres!: (value: Response) => void;
+    const pendingPostgres = new Promise<Response>((resolve) => {
+      resolvePostgres = resolve;
+    });
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/api/v1/roles') {
+        return jsonResponse(MOCK_ROLES_RESPONSE);
+      }
+      if (url === '/api/v1/roles/BACKEND/demand?requirementType=ALL') {
+        return jsonResponse(BACKEND_ALL_DEMAND);
+      }
+      if (
+        url.startsWith(
+          '/api/v1/roles/BACKEND/items/101/evidence?requirementType=ALL',
+        )
+      ) {
+        return jsonResponse({
+          ...JAVA_REQUIRED_EVIDENCE_12,
+          requirementType: 'ALL',
+        });
+      }
+      if (
+        url.startsWith(
+          '/api/v1/roles/BACKEND/items/102/evidence?requirementType=ALL',
+        )
+      ) {
+        return pendingPostgres;
+      }
+      return jsonResponse({ message: 'not found' }, 404);
+    });
+
+    const user = userEvent.setup();
+    renderApp(['/']);
+
+    await screen.findByRole('heading', { level: 1, name: /백엔드/ });
+    await user.click(screen.getByRole('button', { name: /Java 16건 40%/ }));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('테크기업 1')).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('button', { name: '근거 패널 닫기' }));
+    await user.click(screen.getByRole('button', { name: /PostgreSQL 10건 25%/ }));
+
+    const nextDialog = await screen.findByRole('dialog');
+    expect(
+      within(nextDialog).getByText('근거 공고를 불러오는 중입니다'),
+    ).toBeInTheDocument();
+    expect(within(nextDialog).queryByText('테크기업 1')).not.toBeInTheDocument();
+
+    resolvePostgres(jsonResponse(STATUS_MIXED_EVIDENCE_3));
+    expect(await within(nextDialog).findByText('알파랩스')).toBeInTheDocument();
   });
 });
