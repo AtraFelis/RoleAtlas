@@ -1,5 +1,6 @@
 package com.roleatlas;
 
+import com.roleatlas.aggregation.service.AggregationService;
 import com.roleatlas.collector.service.AtsCollectorService;
 import com.roleatlas.collector.service.BatchOrchestrator;
 import com.roleatlas.collector.service.CollectionRunResult;
@@ -11,7 +12,10 @@ import com.roleatlas.common.CompanyType;
 import com.roleatlas.common.ExtractionStatus;
 import com.roleatlas.common.JobDomain;
 import com.roleatlas.common.PostingStatus;
+import com.roleatlas.common.RequirementType;
+import com.roleatlas.common.RoleCategoryCode;
 import com.roleatlas.common.SeniorityLevel;
+import com.roleatlas.common.SkillItemType;
 import com.roleatlas.dedup.service.CollectedJobCandidate;
 import com.roleatlas.dedup.service.DedupOutcome;
 import com.roleatlas.dedup.service.DeduplicationService;
@@ -20,10 +24,16 @@ import com.roleatlas.posting.domain.AtsCompanySource;
 import com.roleatlas.posting.domain.BatchRun;
 import com.roleatlas.posting.domain.JobPosting;
 import com.roleatlas.posting.domain.JobPostingSource;
+import com.roleatlas.posting.domain.JobRequirement;
+import com.roleatlas.posting.domain.Skill;
 import com.roleatlas.posting.repository.AtsCompanySourceRepository;
 import com.roleatlas.posting.repository.BatchRunRepository;
 import com.roleatlas.posting.repository.JobPostingRepository;
 import com.roleatlas.posting.repository.JobPostingSourceRepository;
+import com.roleatlas.posting.repository.JobRequirementRepository;
+import com.roleatlas.posting.repository.RoleItemDemandSnapshotRepository;
+import com.roleatlas.posting.repository.RoleSummarySnapshotRepository;
+import com.roleatlas.posting.repository.SkillRepository;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -108,6 +118,21 @@ class AtsCollectorPipelineIntegrationTest extends PostgresIntegrationTestBase {
     private JobPostingSourceRepository jobPostingSourceRepository;
 
     @Autowired
+    private JobRequirementRepository jobRequirementRepository;
+
+    @Autowired
+    private SkillRepository skillRepository;
+
+    @Autowired
+    private RoleItemDemandSnapshotRepository roleItemDemandSnapshotRepository;
+
+    @Autowired
+    private RoleSummarySnapshotRepository roleSummarySnapshotRepository;
+
+    @Autowired
+    private AggregationService aggregationService;
+
+    @Autowired
     private BatchRunRepository batchRunRepository;
 
     @Autowired
@@ -129,6 +154,9 @@ class AtsCollectorPipelineIntegrationTest extends PostgresIntegrationTestBase {
     @AfterEach
     void resetState() {
         ROUTES.clear();
+        roleItemDemandSnapshotRepository.deleteAll();
+        roleSummarySnapshotRepository.deleteAll();
+        jobRequirementRepository.deleteAll();
         jobPostingSourceRepository.deleteAll();
         jobPostingRepository.deleteAll();
         batchRunRepository.deleteAll();
@@ -681,6 +709,85 @@ class AtsCollectorPipelineIntegrationTest extends PostgresIntegrationTestBase {
         List<JobPosting> stored = jobPostingRepository.findAll();
         assertThat(stored).hasSize(1);
         assertThat(stored.getFirst().getOriginalTitle()).isEqualTo("Backend Engineer");
+    }
+
+    @Test
+    void closesAndExcludesPreExistingTalentPoolPostingStillInLiveFeed() {
+        Instant storedAt = Instant.now().minusSeconds(3600);
+        atsCompanySourceRepository.save(
+                new AtsCompanySource(AtsType.GREENHOUSE, "legacy-pool-gh", "Legacy Pool Co", CompanyType.PRIVATE_PUBLIC_ATS, false, true, storedAt)
+        );
+
+        String talentPoolTitle = "채용관심등록 Expression of Interest: Software Engineer - Korea";
+        JobPosting poolPosting = new JobPosting(
+                "legacy-pool-key",
+                "legacy-pool-fp",
+                JobDomain.IT,
+                "Legacy Pool Co",
+                talentPoolTitle,
+                "Engineering",
+                SeniorityLevel.EXPERIENCED,
+                CompanyType.PRIVATE_PUBLIC_ATS,
+                "Seoul, South Korea",
+                "legacy-pool-hash",
+                storedAt,
+                storedAt
+        );
+        poolPosting.markExtracted(JobDomain.IT, RoleCategoryCode.BACKEND, SeniorityLevel.EXPERIENCED, storedAt);
+        poolPosting = jobPostingRepository.save(poolPosting);
+
+        jobPostingSourceRepository.save(new JobPostingSource(
+                poolPosting,
+                AtsType.GREENHOUSE,
+                "legacy-pool-gh",
+                "9101",
+                "https://boards.greenhouse.io/legacy-pool-gh/jobs/9101",
+                storedAt
+        ));
+
+        Skill javaSkill = skillRepository.findByCanonicalNameIgnoreCaseAndItemType("Java", SkillItemType.TECH_STACK).orElseThrow();
+        jobRequirementRepository.save(new JobRequirement(
+                poolPosting,
+                javaSkill,
+                SkillItemType.TECH_STACK,
+                RequirementType.REQUIRED,
+                "Java",
+                null
+        ));
+
+        ROUTES.put("/v1/boards/legacy-pool-gh/jobs", MockResponse.ok("""
+                {
+                  "jobs": [
+                    {
+                      "id": 9101,
+                      "title": "채용관심등록 Expression of Interest: Software Engineer - Korea",
+                      "location": {"name": "Seoul, South Korea"},
+                      "departments": [{"name": "Engineering"}],
+                      "absolute_url": "https://boards.greenhouse.io/legacy-pool-gh/jobs/9101",
+                      "content": "<p>주요 업무: 상시 채용 관심 등록 포지션으로 향후 적합한 포지션 오픈 시 연락드립니다. Java 경험자 환영합니다.</p>"
+                    }
+                  ]
+                }
+                """));
+
+        CollectionRunResult result = atsCollectorService.collectAllEnabledBoards();
+        assertThat(result.koreaStored()).isZero();
+        assertThat(result.closedCount()).isEqualTo(1);
+
+        JobPostingSource reloadedSource = jobPostingSourceRepository
+                .findByAtsTypeAndBoardTokenAndExternalJobId(AtsType.GREENHOUSE, "legacy-pool-gh", "9101")
+                .orElseThrow();
+        assertThat(reloadedSource.isActive()).isFalse();
+
+        JobPosting reloadedPosting = jobPostingRepository.findById(poolPosting.getId()).orElseThrow();
+        assertThat(reloadedPosting.getStatus()).isEqualTo(PostingStatus.CLOSED);
+        assertThat(reloadedPosting.getClosedAt()).isNotNull();
+        assertThat(reloadedPosting.getExtractionStatus()).isEqualTo(ExtractionStatus.FAILED_FATAL);
+        assertThat(jobRequirementRepository.findAllByPostingId(poolPosting.getId())).isEmpty();
+
+        aggregationService.recomputeSnapshots(Instant.now().plusSeconds(60));
+        assertThat(roleSummarySnapshotRepository.findById("BACKEND").orElseThrow().getTotalPostings()).isZero();
+        assertThat(roleItemDemandSnapshotRepository.findAllByIdRoleCode("BACKEND")).isEmpty();
     }
 
     private record MockResponse(int status, String body) {

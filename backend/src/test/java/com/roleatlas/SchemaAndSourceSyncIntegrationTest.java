@@ -133,7 +133,8 @@ class SchemaAndSourceSyncIntegrationTest extends PostgresIntegrationTestBase {
                                 ('React Query', 'TECH_STACK'),
                                 ('TanStack Query', 'TECH_STACK'),
                                 ('OAuth', 'COMPETENCY'),
-                                ('Beam/Spark', 'TECH_STACK');
+                                ('Beam/Spark', 'TECH_STACK'),
+                                ('Java 17/Kotlin', 'TECH_STACK');
                             """);
                     stmt.execute("""
                             INSERT INTO skill_aliases (alias_normalized, skill_id)
@@ -143,7 +144,9 @@ class SchemaAndSourceSyncIntegrationTest extends PostgresIntegrationTestBase {
                             UNION ALL
                             SELECT 'oauth', id FROM skills WHERE canonical_name = 'OAuth' AND item_type = 'COMPETENCY'
                             UNION ALL
-                            SELECT 'beam/spark', id FROM skills WHERE canonical_name = 'Beam/Spark' AND item_type = 'TECH_STACK';
+                            SELECT 'beam/spark', id FROM skills WHERE canonical_name = 'Beam/Spark' AND item_type = 'TECH_STACK'
+                            UNION ALL
+                            SELECT 'java 17/kotlin', id FROM skills WHERE canonical_name = 'Java 17/Kotlin' AND item_type = 'TECH_STACK';
                             """);
                 stmt.execute("""
                         INSERT INTO job_postings (
@@ -183,7 +186,11 @@ class SchemaAndSourceSyncIntegrationTest extends PostgresIntegrationTestBase {
                             UNION ALL
                             SELECT p.id, s.id, s.item_type, 'PREFERRED', 'Beam/Spark', NULL
                             FROM job_postings p, skills s
-                            WHERE p.dedup_candidate_key = 'k2' AND s.canonical_name = 'Beam/Spark' AND s.item_type = 'TECH_STACK';
+                            WHERE p.dedup_candidate_key = 'k2' AND s.canonical_name = 'Beam/Spark' AND s.item_type = 'TECH_STACK'
+                            UNION ALL
+                            SELECT p.id, s.id, s.item_type, 'PREFERRED', 'Java 17/Kotlin', NULL
+                            FROM job_postings p, skills s
+                            WHERE p.dedup_candidate_key = 'k2' AND s.canonical_name = 'Java 17/Kotlin' AND s.item_type = 'TECH_STACK';
                             """);
                     // Intentionally seed stale denominator (1 instead of 2) to verify V2 recomputes denominator & numerator from the same set.
                     stmt.execute("""
@@ -229,12 +236,13 @@ class SchemaAndSourceSyncIntegrationTest extends PostgresIntegrationTestBase {
                 try {
                     stmt.execute("SET search_path TO " + schema);
 
-                    // 1) Old orphan skills removed (including decomposed Beam/Spark compound)
+                    // 1) Old orphan skills removed (including decomposed Beam/Spark and Java 17/Kotlin compounds)
                     try (ResultSet rs = stmt.executeQuery("""
                             SELECT COUNT(*) FROM skills
                             WHERE (canonical_name = 'React Query' AND item_type = 'TECH_STACK')
                                OR (canonical_name = 'OAuth' AND item_type = 'COMPETENCY')
                                OR (canonical_name = 'Beam/Spark' AND item_type = 'TECH_STACK')
+                               OR (canonical_name = 'Java 17/Kotlin' AND item_type = 'TECH_STACK')
                             """)) {
                         rs.next();
                         assertThat(rs.getInt(1)).isZero();
@@ -254,7 +262,7 @@ class SchemaAndSourceSyncIntegrationTest extends PostgresIntegrationTestBase {
                         assertThat(rs.next()).isFalse();
                     }
 
-                    // 3) Posting k2 React Query remapped to TanStack Query and Beam/Spark decomposed into Apache Beam + Spark
+                    // 3) Posting k2 React Query remapped to TanStack Query; Beam/Spark and Java 17/Kotlin decomposed cleanly
                     try (ResultSet rs = stmt.executeQuery("""
                             SELECT s.canonical_name FROM job_requirements jr
                             JOIN job_postings p ON p.id = jr.posting_id
@@ -264,6 +272,10 @@ class SchemaAndSourceSyncIntegrationTest extends PostgresIntegrationTestBase {
                             """)) {
                         assertThat(rs.next()).isTrue();
                         assertThat(rs.getString(1)).isEqualTo("Apache Beam");
+                        assertThat(rs.next()).isTrue();
+                        assertThat(rs.getString(1)).isEqualTo("Java");
+                        assertThat(rs.next()).isTrue();
+                        assertThat(rs.getString(1)).isEqualTo("Kotlin");
                         assertThat(rs.next()).isTrue();
                         assertThat(rs.getString(1)).isEqualTo("Spark");
                         assertThat(rs.next()).isTrue();
@@ -302,6 +314,16 @@ class SchemaAndSourceSyncIntegrationTest extends PostgresIntegrationTestBase {
                             """)) {
                         assertThat(rs.next()).isTrue();
                         assertThat(rs.getString("canonical_name")).isEqualTo("Apache Beam");
+                        assertThat(rs.getInt("total_count")).isEqualTo(1);
+                        assertThat(rs.getBigDecimal("total_pct")).isEqualByComparingTo("50.00");
+
+                        assertThat(rs.next()).isTrue();
+                        assertThat(rs.getString("canonical_name")).isEqualTo("Java");
+                        assertThat(rs.getInt("total_count")).isEqualTo(1);
+                        assertThat(rs.getBigDecimal("total_pct")).isEqualByComparingTo("50.00");
+
+                        assertThat(rs.next()).isTrue();
+                        assertThat(rs.getString("canonical_name")).isEqualTo("Kotlin");
                         assertThat(rs.getInt("total_count")).isEqualTo(1);
                         assertThat(rs.getBigDecimal("total_pct")).isEqualByComparingTo("50.00");
 

@@ -361,12 +361,17 @@ matched_parts AS (
         sp.part_ord,
         sp.part_spelling,
         sp.total_parts,
-        COALESCE(sa_direct.skill_id, sa_stripped.skill_id) AS target_skill_id,
+        chosen.skill_id AS target_skill_id,
         ts.item_type AS target_item_type
     FROM split_parts sp
-    LEFT JOIN skill_aliases sa_direct ON sa_direct.alias_normalized = sp.part_key
-    LEFT JOIN skill_aliases sa_stripped ON sa_stripped.alias_normalized = sp.part_stripped_key
-    LEFT JOIN skills ts ON ts.id = COALESCE(sa_direct.skill_id, sa_stripped.skill_id)
+    LEFT JOIN LATERAL (
+        SELECT sa.skill_id
+        FROM skill_aliases sa
+        WHERE sa.alias_normalized IN (sp.part_key, sp.part_stripped_key)
+        ORDER BY CASE WHEN sa.alias_normalized = sp.part_key THEN 0 ELSE 1 END
+        LIMIT 1
+    ) chosen ON TRUE
+    LEFT JOIN skills ts ON ts.id = chosen.skill_id
     WHERE sp.part_spelling <> ''
 )
 INSERT INTO _v2_compound_split (old_skill_id, part_ord, part_spelling, target_skill_id, target_item_type)
