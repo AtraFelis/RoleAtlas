@@ -55,8 +55,9 @@ cd frontend && npm run typecheck && npm test && npm run build
 - 통계 변경 시 중복 처리, 분모와 근거 건수를 대조한다. 기존 테스트로 놓치는 위험은 재현 사례로 추가한다.
 - 실제로 검증한 결과와 실행하지 못한 사항을 구분해 보고한다.
 - **인라인 리뷰 스레드 처리**: PR에 달린 인라인 리뷰 지적은 확인 후 GitHub 스레드에 답변을 남기고 Resolve까지 처리해, 사용자가 확인·반영 여부를 바로 구분할 수 있게 한다.
-- **PR 자동 머지 게이트 (`pr-review-lite` + 공식 Gemini API)**:
-  - **저위험 (`risk:low`, 0–24점)**: Gemini 리뷰 생략 → 필수 CI(문서·하네스·Gradle 테스트) 통과 시 Actions 자동 머지.
-  - **중위험 (`risk:medium`, 25–69점)**: `gemini-helium`으로 `REVIEW.md` + 비밀값 제외 PR diff 동기 리뷰 → `blocking` 0건 & `overall != "red"` & 필수 CI 통과 시 Actions 자동 머지(API 키 누락·호출 실패·허용 외 모델 시 보류).
+- **PR 자동 머지 게이트 (`pr-review-lite` + 공식 Gemini API + Codex 대기)**:
+  - 모든 자동 머지는 필수 CI 3종(`RoleAtlas verification`, `Backend verification`, `Frontend verification`) 통과 및 **`chatgpt-codex-connector[bot]` 리뷰 완료(PR head SHA 일치, 미해결 지적 0건, `--wait-codex 8`)** 를 모두 만족할 때만 수행한다.
+  - **저위험 (`risk:low`, 0–24점)**: Gemini 리뷰 생략 → 필수 CI + Codex 완료 시 Actions 자동 머지.
+  - **중위험 (`risk:medium`, 25–69점)**: `gemini-helium`으로 `REVIEW.md` + 비밀값 제외 PR diff 동기 리뷰 → `blocking` 0건 & `overall != "red"` & 필수 CI + Codex 완료 시 Actions 자동 머지(API 키 누락·호출 실패·허용 외 모델·Codex 미완료/지적 시 보류).
   - **고위험 (`risk:high`, 70–100점)**: 하네스(`scripts/`, `.githooks/`, `.github/`[PR 양식 제외]), 보안·비밀값, DB 마이그레이션(`db/migration/`), 핵심 백엔드 도메인(`collector/`, `dedup/`, `extraction/`, `llm/`)은 `gemini-4-neon` 동기 리뷰 후 라벨·보류 표만 남기고 사용자가 직접 병합.
   - **연속 실행 흐름 (`herdr` 오케스트레이터)**: `구현 → PR → (Actions CI + Gemini 동기 리뷰) → 자동 머지 → 다음 작업`으로 이어가며, `risk:high` 또는 `blocking` 지적 시에만 중단하고 사용자 개입을 요청한다.

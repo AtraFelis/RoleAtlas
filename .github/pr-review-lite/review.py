@@ -562,7 +562,49 @@ def gh(endpoint, *, paginate=False, method="GET", data=None):
     return json.loads(output) if output else None
 
 
-REQUIRED_CHECKS = ("RoleAtlas verification", "Backend verification")
+REQUIRED_CHECKS = ("RoleAtlas verification", "Backend verification", "Frontend verification")
+CODEX_LOGIN = "chatgpt-codex-connector[bot]"
+CODEX_STATE_RE = re.compile(r"<!--\s*codex-review-state:v1\s+(\{.*?\})\s*-->")
+
+
+def codex_review_status(repo, number, expected_head):
+    try:
+        comments = gh(f"repos/{repo}/issues/{number}/comments?per_page=100", paginate=True)
+    except (subprocess.CalledProcessError, ValueError, KeyError, TypeError, json.JSONDecodeError):
+        return "error"
+    for comment in reversed(comments or []):
+        if (comment.get("user") or {}).get("login") != CODEX_LOGIN:
+            continue
+        match = CODEX_STATE_RE.search(comment.get("body") or "")
+        if not match:
+            continue
+        try:
+            state = json.loads(match.group(1))
+        except (ValueError, TypeError):
+            return "error"
+        code_review = state.get("code_review") or {}
+        if code_review.get("commit_sha") != expected_head:
+            return "pending"
+        if code_review.get("status") != "completed":
+            return "pending"
+        has_unresolved = code_review.get("has_unresolved_findings")
+        has_any = code_review.get("has_any_findings")
+        if has_unresolved is True or (has_unresolved is None and has_any is True):
+            return "findings"
+        if not (has_unresolved is False or (has_unresolved is None and has_any is False)):
+            return "error"
+        sec = state.get("security_review") or {}
+        if sec.get("commit_sha") == expected_head:
+            if sec.get("status") != "completed":
+                return "pending"
+            sec_unresolved = sec.get("has_unresolved_findings")
+            sec_any = sec.get("has_any_findings")
+            if sec_unresolved is True or (sec_unresolved is None and sec_any is True):
+                return "findings"
+            if not (sec_unresolved is False or (sec_unresolved is None and sec_any is False)):
+                return "error"
+        return "passed"
+    return "pending"
 
 
 def ci_status(repo, head):
@@ -655,7 +697,7 @@ def update_label(repo, number, grade, prior):
         gh(endpoint + "/" + old.replace(":", "%3A"), method="DELETE")
 
 
-def github_review(repo, number, expected_head, *, post, merge_if_ready=False, wait_ci=0):
+def github_review(repo, number, expected_head, *, post, merge_if_ready=False, wait_ci=0, wait_codex=0):
     endpoint = pull_path(repo, number)
     pr = gh(endpoint)
     if pr["state"] != "open" or pr["draft"] or pr["head"]["sha"] != expected_head:
@@ -748,6 +790,15 @@ def github_review(repo, number, expected_head, *, post, merge_if_ready=False, wa
         if not merge_allowed(overall, ci, awaiting_review=awaiting_review):
             print("Merge held by the CI and risk gate.")
             return
+        if wait_codex > 0:
+            codex = codex_review_status(repo, number, expected_head)
+            codex_deadline = time.monotonic() + wait_codex * 60
+            while codex == "pending" and time.monotonic() < codex_deadline:
+                time.sleep(20)
+                codex = codex_review_status(repo, number, expected_head)
+            if codex != "passed":
+                print(f"Merge held: chatgpt-codex-connector review status is {codex}.")
+                return
         latest = gh(endpoint)
         if (latest["state"] != "open" or latest["draft"] or latest["head"]["sha"] != expected_head
                 or latest["base"]["sha"] != pr["base"]["sha"]):
@@ -789,6 +840,8 @@ def main():
                         help="with --post, merge this head if CI passed and the overall signal is not red")
     remote.add_argument("--wait-ci", type=int, default=0, metavar="MINUTES",
                         help="with --merge-if-ready, wait this long for pending CI")
+    remote.add_argument("--wait-codex", type=int, default=0, metavar="MINUTES",
+                        help="with --merge-if-ready, wait this long for chatgpt-codex-connector review")
     args = parser.parse_args()
     try:
         if args.action == "local":
@@ -823,8 +876,11 @@ def main():
                 parser.error("--merge-if-ready requires --post")
             if args.wait_ci and not args.merge_if_ready:
                 parser.error("--wait-ci requires --merge-if-ready")
+            if args.wait_codex and not args.merge_if_ready:
+                parser.error("--wait-codex requires --merge-if-ready")
             github_review(args.repo, args.number, args.head, post=args.post,
-                          merge_if_ready=args.merge_if_ready, wait_ci=max(0, args.wait_ci))
+                          merge_if_ready=args.merge_if_ready, wait_ci=max(0, args.wait_ci),
+                          wait_codex=max(0, args.wait_codex))
     except subprocess.CalledProcessError as error:
         if error.cmd[0] == "gh":
             sys.exit(f"GitHub request failed (exit {error.returncode}). Check owner/repo, the PR number, "

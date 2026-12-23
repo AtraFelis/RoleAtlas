@@ -99,7 +99,7 @@ class ReviewScoreTest(unittest.TestCase):
             72,
         )
 
-    def test_ci_status_requires_both_required_checks(self):
+    def test_ci_status_requires_all_three_required_checks(self):
         def mock_gh(runs, combined="success", total=0):
             def fake(endpoint, *, paginate=False, method="GET", data=None):
                 if endpoint.endswith("/status"):
@@ -107,28 +107,32 @@ class ReviewScoreTest(unittest.TestCase):
                 return runs
             return fake
 
-        both_ok = [
+        all_ok = [
             {"name": "RoleAtlas verification", "status": "completed", "conclusion": "success"},
             {"name": "Backend verification", "status": "completed", "conclusion": "success"},
+            {"name": "Frontend verification", "status": "completed", "conclusion": "success"},
         ]
-        only_docs_ok = [
+        missing_frontend = [
             {"name": "RoleAtlas verification", "status": "completed", "conclusion": "success"},
+            {"name": "Backend verification", "status": "completed", "conclusion": "success"},
         ]
         backend_skipped = [
             {"name": "RoleAtlas verification", "status": "completed", "conclusion": "success"},
             {"name": "Backend verification", "status": "completed", "conclusion": "skipped"},
+            {"name": "Frontend verification", "status": "completed", "conclusion": "success"},
         ]
-        backend_failed = [
+        frontend_failed = [
             {"name": "RoleAtlas verification", "status": "completed", "conclusion": "success"},
-            {"name": "Backend verification", "status": "completed", "conclusion": "failure"},
+            {"name": "Backend verification", "status": "completed", "conclusion": "success"},
+            {"name": "Frontend verification", "status": "completed", "conclusion": "failure"},
         ]
-        with patch.object(review, "gh", side_effect=mock_gh(only_docs_ok)):
+        with patch.object(review, "gh", side_effect=mock_gh(missing_frontend)):
             self.assertEqual(review.ci_status("o/r", "sha"), "pending")
         with patch.object(review, "gh", side_effect=mock_gh(backend_skipped)):
             self.assertEqual(review.ci_status("o/r", "sha"), "failed")
-        with patch.object(review, "gh", side_effect=mock_gh(backend_failed)):
+        with patch.object(review, "gh", side_effect=mock_gh(frontend_failed)):
             self.assertEqual(review.ci_status("o/r", "sha"), "failed")
-        with patch.object(review, "gh", side_effect=mock_gh(both_ok)):
+        with patch.object(review, "gh", side_effect=mock_gh(all_ok)):
             self.assertEqual(review.ci_status("o/r", "sha"), "passed")
 
     def test_model_routing_and_allowlist(self):
@@ -237,7 +241,8 @@ class ReviewScoreTest(unittest.TestCase):
         self.assertEqual(result["intent"], "명확함")
 
     def _run_github_review(self, files, *, env, gemini_result=None, gemini_side_effect=None,
-                           check_runs_sequence=None, wait_ci=0):
+                           check_runs_sequence=None, wait_ci=0, wait_codex=0,
+                           issue_comments_sequence=None, monotonic_sequence=None):
         pr_obj = {
             "number": 42,
             "title": "Test PR",
@@ -253,15 +258,28 @@ class ReviewScoreTest(unittest.TestCase):
         default_checks = [
             {"name": "RoleAtlas verification", "status": "completed", "conclusion": "success"},
             {"name": "Backend verification", "status": "completed", "conclusion": "success"},
+            {"name": "Frontend verification", "status": "completed", "conclusion": "success"},
         ]
         seq = list(check_runs_sequence) if check_runs_sequence is not None else None
         seq_idx = {"i": 0}
+        cseq = list(issue_comments_sequence) if issue_comments_sequence is not None else None
+        cseq_idx = {"i": 0}
+        mseq = list(monotonic_sequence) if monotonic_sequence is not None else None
+        mseq_idx = {"i": 0}
 
         def fake_gh(endpoint, *, paginate=False, method="GET", data=None):
             if endpoint.endswith("/pulls/42") and method == "GET":
                 return dict(pr_obj)
             if "/files?" in endpoint:
                 return files
+            if "/issues/42/comments?" in endpoint:
+                if cseq is None:
+                    return []
+                item = cseq[min(cseq_idx["i"], len(cseq) - 1)]
+                cseq_idx["i"] += 1
+                if isinstance(item, Exception):
+                    raise item
+                return item
             if "/reviews?" in endpoint and method == "GET":
                 return []
             if "/reviews/" in endpoint and method == "PUT":
@@ -294,14 +312,22 @@ class ReviewScoreTest(unittest.TestCase):
                 raise gemini_side_effect
             return gemini_result
 
+        def fake_monotonic():
+            if mseq is None:
+                return 0.0
+            val = mseq[min(mseq_idx["i"], len(mseq) - 1)]
+            mseq_idx["i"] += 1
+            return val
+
         clean_env = {k: v for k, v in os.environ.items() if not k.startswith("PR_REVIEW_")}
         clean_env.update(env)
         with patch.dict(os.environ, clean_env, clear=True), \
              patch.object(review, "gh", side_effect=fake_gh), \
              patch.object(review, "gemini", side_effect=fake_gemini), \
-             patch.object(review.time, "sleep", return_value=None):
+             patch.object(review.time, "sleep", return_value=None), \
+             patch.object(review.time, "monotonic", side_effect=fake_monotonic):
             review.github_review("AtraFelis/RoleAtlas", 42, "head222", post=True,
-                                 merge_if_ready=True, wait_ci=wait_ci)
+                                 merge_if_ready=True, wait_ci=wait_ci, wait_codex=wait_codex)
         return actions
 
     def test_github_review_routing_and_blocking_gate(self):
@@ -455,10 +481,12 @@ class ReviewScoreTest(unittest.TestCase):
         pending_checks = [
             {"name": "RoleAtlas verification", "status": "in_progress", "conclusion": None},
             {"name": "Backend verification", "status": "completed", "conclusion": "success"},
+            {"name": "Frontend verification", "status": "completed", "conclusion": "success"},
         ]
         passed_checks = [
             {"name": "RoleAtlas verification", "status": "completed", "conclusion": "success"},
             {"name": "Backend verification", "status": "completed", "conclusion": "success"},
+            {"name": "Frontend verification", "status": "completed", "conclusion": "success"},
         ]
         pending_act = self._run_github_review(
             med_files,
@@ -475,6 +503,139 @@ class ReviewScoreTest(unittest.TestCase):
         self.assertIn("RoleController.java:2", updated_body)
         self.assertIn("공통 헬퍼 추출 제안", updated_body)
         self.assertIn("사소한 중복 정리 제안", updated_body)
+
+    def _codex_comment(self, code_review, security_review=None):
+        state = {
+            "code_review": code_review,
+            "security_review": security_review or {
+                "commit_sha": None,
+                "has_any_findings": None,
+                "has_unresolved_findings": None,
+                "status": None,
+            },
+        }
+        return [{
+            "user": {"login": review.CODEX_LOGIN},
+            "body": f"<!-- codex-review-state:v1 {json.dumps(state)} -->\nSummary",
+        }]
+
+    def test_codex_review_gate_states_and_polling(self):
+        clean_review = {
+            "intent": "OK",
+            "architecture": "OK",
+            "assessments": {
+                "intent": {"grade": "green", "reason_ko": "양호", "reason_en": "OK"},
+                "architecture": {"grade": "green", "reason_ko": "양호", "reason_en": "OK"},
+                "tests": {"grade": "green", "reason_ko": "양호", "reason_en": "OK"},
+            },
+            "comments": [],
+        }
+        med_files = [changed("backend/src/main/java/com/roleatlas/api/RoleController.java")]
+
+        running = self._codex_comment({
+            "commit_sha": "head222", "status": "running",
+            "has_any_findings": None, "has_unresolved_findings": None,
+        })
+        passed = self._codex_comment({
+            "commit_sha": "head222", "status": "completed",
+            "has_any_findings": False, "has_unresolved_findings": False,
+        })
+        findings = self._codex_comment({
+            "commit_sha": "head222", "status": "completed",
+            "has_any_findings": True, "has_unresolved_findings": True,
+        })
+        stale = self._codex_comment({
+            "commit_sha": "oldsha0", "status": "completed",
+            "has_any_findings": False, "has_unresolved_findings": False,
+        })
+        sec_running = self._codex_comment(
+            {"commit_sha": "head222", "status": "completed",
+             "has_any_findings": False, "has_unresolved_findings": False},
+            {"commit_sha": "head222", "status": "running",
+             "has_any_findings": None, "has_unresolved_findings": None},
+        )
+        sec_findings = self._codex_comment(
+            {"commit_sha": "head222", "status": "completed",
+             "has_any_findings": False, "has_unresolved_findings": False},
+            {"commit_sha": "head222", "status": "completed",
+             "has_any_findings": True, "has_unresolved_findings": True},
+        )
+
+        # running -> completed with 0 unresolved findings -> merges
+        act_ok = self._run_github_review(
+            med_files,
+            env={"PR_REVIEW_GEMINI_API_KEY": "k"},
+            gemini_result=clean_review,
+            wait_codex=1,
+            issue_comments_sequence=[running, passed],
+            monotonic_sequence=[0.0, 10.0],
+        )
+        self.assertTrue(act_ok["merged"])
+
+        # completed with unresolved findings -> holds merge
+        act_findings = self._run_github_review(
+            med_files,
+            env={"PR_REVIEW_GEMINI_API_KEY": "k"},
+            gemini_result=clean_review,
+            wait_codex=1,
+            issue_comments_sequence=[findings],
+            monotonic_sequence=[0.0],
+        )
+        self.assertFalse(act_findings["merged"])
+
+        # stale commit_sha -> times out -> holds merge
+        act_stale = self._run_github_review(
+            med_files,
+            env={"PR_REVIEW_GEMINI_API_KEY": "k"},
+            gemini_result=clean_review,
+            wait_codex=1,
+            issue_comments_sequence=[stale],
+            monotonic_sequence=[0.0, 0.0, 100.0],
+        )
+        self.assertFalse(act_stale["merged"])
+
+        # missing comment -> times out -> holds merge
+        act_missing = self._run_github_review(
+            med_files,
+            env={"PR_REVIEW_GEMINI_API_KEY": "k"},
+            gemini_result=clean_review,
+            wait_codex=1,
+            issue_comments_sequence=[[]],
+            monotonic_sequence=[0.0, 0.0, 100.0],
+        )
+        self.assertFalse(act_missing["merged"])
+
+        # API error -> fail-closed holds merge
+        act_err = self._run_github_review(
+            med_files,
+            env={"PR_REVIEW_GEMINI_API_KEY": "k"},
+            gemini_result=clean_review,
+            wait_codex=1,
+            issue_comments_sequence=[ValueError("api down")],
+            monotonic_sequence=[0.0],
+        )
+        self.assertFalse(act_err["merged"])
+
+        # security_review running or findings on head -> holds merge
+        act_sec_run = self._run_github_review(
+            med_files,
+            env={"PR_REVIEW_GEMINI_API_KEY": "k"},
+            gemini_result=clean_review,
+            wait_codex=1,
+            issue_comments_sequence=[sec_running],
+            monotonic_sequence=[0.0, 0.0, 100.0],
+        )
+        self.assertFalse(act_sec_run["merged"])
+
+        act_sec_find = self._run_github_review(
+            med_files,
+            env={"PR_REVIEW_GEMINI_API_KEY": "k"},
+            gemini_result=clean_review,
+            wait_codex=1,
+            issue_comments_sequence=[sec_findings],
+            monotonic_sequence=[0.0],
+        )
+        self.assertFalse(act_sec_find["merged"])
 
 
 if __name__ == "__main__":

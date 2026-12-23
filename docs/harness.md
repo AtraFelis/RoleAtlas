@@ -19,7 +19,7 @@
 | `risk:high` (🔴) | 70–100 | `scripts/`, `.githooks/`, `.github/`(PR 양식 제외), 보안·인증·비밀값(`.env*`·`.envrc`·키), `backend/src/main/resources/db/migration/`, `backend/src/main/java/com/roleatlas/{collector,dedup,extraction,llm}/` | `gemini-4-neon` | 라벨·리뷰·보류 표만 남김 (직접 병합) |
 
 - **연속 실행 흐름 (`herdr`)**: `구현 → PR → (Actions CI + Gemini 동기 리뷰) → 자동 머지 → 다음 작업`으로 진행하며, `risk:high` 또는 `blocking` 지적 시에만 중단해 사용자 개입을 받는다.
-- **안전선 (Fail-closed)**: API 키 미설정·호출 실패·타임아웃·파싱 오류·허용 외 `PR_REVIEW_MODEL` 지정 시 `awaiting_review=True`로 자동 머지를 보류한다. 비밀값 파일 패치는 외부 API 요청에서 제외(`[REDACTED]`)하며, 포크 PR은 워크플로에서 실행하지 않는다. 자동 머지 가능 조건(`overall != "red"`, `awaiting_review=False`, `ci in {"passed", "pending"}`)의 비차단 코멘트는 인라인 스레드 대신 리뷰 본문 `<details>` 영역에 기록해 `required_review_thread_resolution: true` 규칙셋을 유지한다.
+- **안전선 (Fail-closed)**: API 키 미설정·호출 실패·타임아웃·파싱 오류·허용 외 `PR_REVIEW_MODEL` 지정 시 `awaiting_review=True`로 자동 머지를 보류한다. 또한 자동 머지 전 필수 CI 3종(`RoleAtlas verification`, `Backend verification`, `Frontend verification`) 통과와 `chatgpt-codex-connector[bot]` 리뷰 완료(PR head SHA 일치, 미해결 지적 0건, `--wait-codex 8`)를 모두 기다리며, 미완료·지적 존재·조회 실패 시 병합을 보류한다. 비밀값 파일 패치는 외부 API 요청에서 제외(`[REDACTED]`)하며, 포크 PR은 워크플로에서 실행하지 않는다. 자동 머지 가능 조건(`overall != "red"`, `awaiting_review=False`, `ci in {"passed", "pending"}`)의 비차단 코멘트는 인라인 스레드 대신 리뷰 본문 `<details>` 영역에 기록해 `required_review_thread_resolution: true` 규칙셋을 유지한다.
 - `GITHUB_TOKEN` 자동 머지는 브랜치 보호가 승인 리뷰를 요구하면 차단되며, 머지 커밋은 기본 브랜치의 `push` 워크플로를 새로 트리거하지 않는다.
 
 [하네스 설계](design-docs/harness.md) · [REVIEW.md](../REVIEW.md)
