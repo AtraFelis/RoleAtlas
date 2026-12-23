@@ -7,6 +7,7 @@ import com.roleatlas.common.JobDomain;
 import com.roleatlas.common.SeniorityLevel;
 import com.roleatlas.extraction.service.ExtractionRunResult;
 import com.roleatlas.extraction.service.LlmExtractionOrchestrator;
+import com.roleatlas.extraction.service.LlmProviderException;
 import com.roleatlas.posting.domain.AtsCompanySource;
 import com.roleatlas.posting.domain.JobPosting;
 import com.roleatlas.posting.domain.JobPostingSource;
@@ -29,11 +30,14 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest(properties = {
         "roleatlas.ats.sync-on-startup=false",
@@ -46,18 +50,25 @@ import static org.assertj.core.api.Assertions.assertThat;
 })
 class GoogleGenAiRetryDisabledIntegrationTest extends PostgresIntegrationTestBase {
 
+    private record MockHttpResponse(int statusCode, String body) {
+    }
+
     private static final HttpServer MOCK_GEMINI_SERVER;
     private static final AtomicInteger HTTP_REQUEST_COUNT = new AtomicInteger();
-    private static final AtomicReference<String> ERROR_BODY = new AtomicReference<>("");
+    private static final ConcurrentLinkedQueue<MockHttpResponse> RESPONSE_QUEUE = new ConcurrentLinkedQueue<>();
+    private static final AtomicReference<MockHttpResponse> FALLBACK_RESPONSE =
+            new AtomicReference<>(new MockHttpResponse(429, "{}"));
 
     static {
         try {
             MOCK_GEMINI_SERVER = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
             MOCK_GEMINI_SERVER.createContext("/", exchange -> {
                 HTTP_REQUEST_COUNT.incrementAndGet();
-                byte[] bytes = ERROR_BODY.get().getBytes(StandardCharsets.UTF_8);
+                MockHttpResponse next = RESPONSE_QUEUE.poll();
+                MockHttpResponse chosen = next != null ? next : FALLBACK_RESPONSE.get();
+                byte[] bytes = chosen.body().getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().add("Content-Type", "application/json; charset=utf-8");
-                exchange.sendResponseHeaders(429, bytes.length);
+                exchange.sendResponseHeaders(chosen.statusCode(), bytes.length);
                 try (OutputStream os = exchange.getResponseBody()) {
                     os.write(bytes);
                 }
@@ -98,6 +109,8 @@ class GoogleGenAiRetryDisabledIntegrationTest extends PostgresIntegrationTestBas
     @AfterEach
     void resetState() {
         HTTP_REQUEST_COUNT.set(0);
+        RESPONSE_QUEUE.clear();
+        FALLBACK_RESPONSE.set(new MockHttpResponse(429, "{}"));
         jobRequirementRepository.deleteAll();
         jobPostingSourceRepository.deleteAll();
         jobPostingRepository.deleteAll();
@@ -106,7 +119,7 @@ class GoogleGenAiRetryDisabledIntegrationTest extends PostgresIntegrationTestBas
 
     @Test
     void rpd429TriggersExactlyOneHttpRequestWithSdkRetryDisabled() {
-        ERROR_BODY.set("""
+        FALLBACK_RESPONSE.set(new MockHttpResponse(429, """
                 {
                   "error": {
                     "code": 429,
@@ -114,7 +127,7 @@ class GoogleGenAiRetryDisabledIntegrationTest extends PostgresIntegrationTestBas
                     "status": "RESOURCE_EXHAUSTED"
                   }
                 }
-                """);
+                """));
         JobPosting posting = seedPendingPosting("rpd-1");
 
         ExtractionRunResult result = extractionOrchestrator.extractPendingPostings(
@@ -131,7 +144,7 @@ class GoogleGenAiRetryDisabledIntegrationTest extends PostgresIntegrationTestBas
 
     @Test
     void persistentRpm429TriggersExactlyThreeHttpRequestsThenPauses() {
-        ERROR_BODY.set("""
+        FALLBACK_RESPONSE.set(new MockHttpResponse(429, """
                 {
                   "error": {
                     "code": 429,
@@ -139,7 +152,7 @@ class GoogleGenAiRetryDisabledIntegrationTest extends PostgresIntegrationTestBas
                     "status": "RESOURCE_EXHAUSTED"
                   }
                 }
-                """);
+                """));
         JobPosting posting = seedPendingPosting("rpm-1");
 
         ExtractionRunResult result = extractionOrchestrator.extractPendingPostings(
@@ -150,6 +163,92 @@ class GoogleGenAiRetryDisabledIntegrationTest extends PostgresIntegrationTestBas
         assertThat(result.pausedReason()).contains("RPM_429_EXHAUSTED");
         // 1 initial request + 2 orchestrator retries = 3 total HTTP calls (0 hidden SDK retries).
         assertThat(HTTP_REQUEST_COUNT.get()).isEqualTo(3);
+        assertThat(jobPostingRepository.findById(posting.getId()).orElseThrow().getExtractionStatus())
+                .isEqualTo(ExtractionStatus.PENDING);
+    }
+
+    @Test
+    void transient503RecoversWithinTwoOrchestratorRetries() {
+        MockHttpResponse unavailable = new MockHttpResponse(503, """
+                {
+                  "error": {
+                    "code": 503,
+                    "message": "This model is currently experiencing high demand.",
+                    "status": "UNAVAILABLE"
+                  }
+                }
+                """);
+        MockHttpResponse okResponse = new MockHttpResponse(200, """
+                {
+                  "candidates": [
+                    {
+                      "content": {
+                        "role": "model",
+                        "parts": [
+                          {
+                            "text": "{\\"jobDomain\\":\\"IT\\",\\"roleCategoryCode\\":\\"BACKEND\\",\\"seniorityLevel\\":\\"UNSPECIFIED\\",\\"requirements\\":[{\\"itemType\\":\\"TECH_STACK\\",\\"requirementType\\":\\"REQUIRED\\",\\"skillName\\":\\"Java\\",\\"originalSpelling\\":\\"Java 17\\",\\"evidenceQuote\\":\\"자격 요건: Java 17 및 Spring Boot 경험\\",\\"requirementContext\\":true}]}"
+                          }
+                        ]
+                      },
+                      "finishReason": "STOP"
+                    }
+                  ]
+                }
+                """);
+        RESPONSE_QUEUE.addAll(List.of(unavailable, unavailable, okResponse));
+        JobPosting posting = seedPendingPosting("503-recover");
+
+        ExtractionRunResult result = extractionOrchestrator.extractPendingPostings(
+                Map.of(posting.getId(), "자격 요건: Java 17 및 Spring Boot 경험")
+        );
+
+        assertThat(result.pausedByRateLimit()).isFalse();
+        assertThat(result.extractedCount()).isEqualTo(1);
+        assertThat(HTTP_REQUEST_COUNT.get()).isEqualTo(3);
+        assertThat(jobPostingRepository.findById(posting.getId()).orElseThrow().getExtractionStatus())
+                .isEqualTo(ExtractionStatus.EXTRACTED);
+    }
+
+    @Test
+    void persistent503StopsAtThreeHttpRequestsAndKeepsPostingPending() {
+        FALLBACK_RESPONSE.set(new MockHttpResponse(503, """
+                {
+                  "error": {
+                    "code": 503,
+                    "message": "This model is currently experiencing high demand.",
+                    "status": "UNAVAILABLE"
+                  }
+                }
+                """));
+        JobPosting posting = seedPendingPosting("503-fail");
+
+        assertThatThrownBy(() -> extractionOrchestrator.extractPendingPostings(
+                Map.of(posting.getId(), "자격 요건: Java 17 및 Spring Boot 경험")
+        )).isInstanceOf(LlmProviderException.class);
+
+        assertThat(HTTP_REQUEST_COUNT.get()).isEqualTo(3);
+        assertThat(jobPostingRepository.findById(posting.getId()).orElseThrow().getExtractionStatus())
+                .isEqualTo(ExtractionStatus.PENDING);
+    }
+
+    @Test
+    void nonTransient400DoesNotRetry() {
+        FALLBACK_RESPONSE.set(new MockHttpResponse(400, """
+                {
+                  "error": {
+                    "code": 400,
+                    "message": "Invalid argument",
+                    "status": "INVALID_ARGUMENT"
+                  }
+                }
+                """));
+        JobPosting posting = seedPendingPosting("400-fail");
+
+        assertThatThrownBy(() -> extractionOrchestrator.extractPendingPostings(
+                Map.of(posting.getId(), "자격 요건: Java 17 및 Spring Boot 경험")
+        )).isInstanceOf(LlmProviderException.class);
+
+        assertThat(HTTP_REQUEST_COUNT.get()).isEqualTo(1);
         assertThat(jobPostingRepository.findById(posting.getId()).orElseThrow().getExtractionStatus())
                 .isEqualTo(ExtractionStatus.PENDING);
     }
