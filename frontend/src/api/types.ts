@@ -1,0 +1,99 @@
+export type RequirementTypeFilter = 'ALL' | 'REQUIRED' | 'PREFERRED';
+
+export type RequirementType = 'REQUIRED' | 'PREFERRED' | 'UNSPECIFIED';
+
+export type PostingStatus = 'OPEN' | 'CLOSED' | 'UNAVAILABLE';
+
+export type AtsType = 'GREENHOUSE' | 'LEVER' | 'ASHBY';
+
+export type BatchRunStatus =
+  | 'RUNNING'
+  | 'COMPLETED'
+  | 'PAUSED_RATE_LIMIT'
+  | 'FAILED';
+
+export interface RoleSummaryItemDto {
+  roleCode: string;
+  roleName: string;
+  totalPostings: number;
+}
+
+export interface RolesResponse {
+  defaultRoleCode: string;
+  sourceScopeLabel: string;
+  windowMonths: number;
+  lastCollectedAt: string | null;
+  roles: RoleSummaryItemDto[];
+}
+
+export interface SampleCompositionDto {
+  entryInternCount: number;
+  juniorCount: number;
+  experiencedCount: number;
+  unspecifiedCount: number;
+  entryJuniorSharePct: number | null;
+}
+
+export interface DemandItemDto {
+  skillId: number;
+  canonicalName: string;
+  postingCount: number;
+  percentage: number | null;
+  requiredCount: number;
+  preferredCount: number;
+}
+
+export interface RoleDemandResponse {
+  roleCode: string;
+  roleName: string;
+  requirementType: RequirementTypeFilter;
+  totalPostings: number;
+  originalTitles: string[];
+  lastCollectedAt: string | null;
+  sourceScopeLabel: string;
+  sampleComposition: SampleCompositionDto;
+  techStacks: DemandItemDto[];
+  competencies: DemandItemDto[];
+}
+
+export interface SourceLinkDto {
+  atsType: AtsType;
+  url: string;
+  active: boolean;
+}
+
+export interface EvidencePostingDto {
+  postingId: number;
+  companyName: string;
+  originalTitle: string;
+  requirementTypes: RequirementType[];
+  originalSpellings: string[];
+  sourceLinks: SourceLinkDto[];
+  status: PostingStatus;
+  evidenceSnippets: string[];
+}
+
+export interface EvidenceResponse {
+  roleCode: string;
+  skillId: number;
+  canonicalName: string;
+  requirementType: RequirementTypeFilter;
+  totalCount: number;
+  page: number;
+  size: number;
+  items: EvidencePostingDto[];
+}
+
+export interface HealthResponse {
+  status: 'UP' | 'DOWN';
+  db: 'UP' | 'DOWN';
+  lastBatchStatus: BatchRunStatus | null;
+  lastCollectedAt: string | null;
+}
+
+export interface ApiErrorResponse {
+  code: string;
+  message: string;
+  status: number;
+  timestamp: string;
+}
