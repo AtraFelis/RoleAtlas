@@ -55,6 +55,14 @@ public class NormalizationService {
     private static final int MAX_NEW_COMPETENCY_WORDS = 6;
     private static final int MIN_COMPOUND_SLASH_PARTS = 2;
     private static final int MAX_COMPOUND_SLASH_PARTS = 4;
+    private static final Set<String> ATOMIC_SLASH_SKILLS = Set.of(
+            "ci/cd",
+            "ci / cd",
+            "tcp/ip",
+            "pl/sql",
+            "ui/ux",
+            "i/o"
+    );
 
     private final SkillRepository skillRepository;
     private final SkillAliasRepository skillAliasRepository;
@@ -163,20 +171,15 @@ public class NormalizationService {
                 ? originalMatch
                 : findByAliasWithVersionFallback(normalizedSkillKey);
 
-        // Reject explicit contradiction between two known canonical skills (e.g. original="Java", skillName="Kubernetes").
-        if (originalMatch.isPresent() && skillMatch.isPresent()
-                && !originalMatch.get().getId().equals(skillMatch.get().getId())) {
-            return List.of();
-        }
-
-        if (originalMatch.isPresent()) {
-            return List.of(new ResolvedSkill(originalMatch.get(), originalDisplay));
-        }
-
-        // 1b) Split compound slash-separated TECH_STACK tokens (e.g. "Beam/Spark") only when
-        // the full token is not itself a known alias (preserving "CI/CD", "TCP/IP") and every part exists.
-        if (requestedType == SkillItemType.TECH_STACK && originalDisplay.contains("/")) {
-            SlashSplitResult splitResult = trySplitCompoundSlash(originalDisplay, skillMatch);
+        // 1a) Decompose compound slash-separated TECH_STACK tokens (e.g. "Beam/Spark", "Java/Kotlin")
+        // BEFORE reusing a dynamically registered compound alias, while preserving atomic concepts (e.g. "CI/CD").
+        if (requestedType == SkillItemType.TECH_STACK
+                && originalDisplay.contains("/")
+                && !ATOMIC_SLASH_SKILLS.contains(normalizedOriginalKey)) {
+            Optional<Skill> slashSkillCheck = normalizedSkillKey.equals(normalizedOriginalKey)
+                    ? Optional.empty()
+                    : skillMatch;
+            SlashSplitResult splitResult = trySplitCompoundSlash(originalDisplay, slashSkillCheck);
             if (splitResult.status() == SlashSplitStatus.MATCHED) {
                 return splitResult.skills();
             }
@@ -185,15 +188,33 @@ public class NormalizationService {
             }
         }
 
+        // Reject explicit contradiction between two known canonical skills (e.g. original="Java", skillName="Kubernetes").
+        if (originalMatch.isPresent() && skillMatch.isPresent()
+                && !originalMatch.get().getId().equals(skillMatch.get().getId())) {
+            return List.of();
+        }
+
+        if (originalMatch.isPresent()) {
+            Skill matched = originalMatch.get();
+            if (isRejectedCompetencySkill(matched)) {
+                return List.of();
+            }
+            return List.of(new ResolvedSkill(matched, originalDisplay));
+        }
+
         // If originalSpelling is unknown in dictionary but skillName resolves to a known skill:
         // only trust skillName when skillName itself is grounded in quote/body (prevent poisoning).
         if (skillMatch.isPresent()) {
+            Skill matched = skillMatch.get();
+            if (isRejectedCompetencySkill(matched)) {
+                return List.of();
+            }
             String normQuote = groundingVerifier.normalizeForMatch(evidenceQuote);
             String normSkill = groundingVerifier.normalizeForMatch(skillDisplay);
             boolean skillGrounded = !normSkill.isEmpty()
                     && groundingVerifier.containsTermWithBoundaries(normQuote, normSkill)
                     && (normalizedBody.isEmpty() || groundingVerifier.containsTermWithBoundaries(normalizedBody, normSkill));
-            return skillGrounded ? List.of(new ResolvedSkill(skillMatch.get(), originalDisplay)) : List.of();
+            return skillGrounded ? List.of(new ResolvedSkill(matched, originalDisplay)) : List.of();
         }
 
         // 2) Neither matched an existing alias: create/find canonical skill anchored on originalSpelling.
@@ -247,6 +268,11 @@ public class NormalizationService {
             return SlashSplitResult.contradictory();
         }
         return SlashSplitResult.matched(resolvedParts);
+    }
+
+    private boolean isRejectedCompetencySkill(Skill skill) {
+        return skill.getItemType() == SkillItemType.COMPETENCY
+                && !isAcceptableCompetencyLabel(skill.getCanonicalName());
     }
 
     boolean isAcceptableCompetencyLabel(String candidate) {

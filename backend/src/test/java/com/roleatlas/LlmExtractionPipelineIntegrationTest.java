@@ -16,10 +16,13 @@ import com.roleatlas.posting.domain.AtsCompanySource;
 import com.roleatlas.posting.domain.JobPosting;
 import com.roleatlas.posting.domain.JobPostingSource;
 import com.roleatlas.posting.domain.JobRequirement;
+import com.roleatlas.posting.domain.Skill;
+import com.roleatlas.posting.domain.SkillAlias;
 import com.roleatlas.posting.repository.AtsCompanySourceRepository;
 import com.roleatlas.posting.repository.JobPostingRepository;
 import com.roleatlas.posting.repository.JobPostingSourceRepository;
 import com.roleatlas.posting.repository.JobRequirementRepository;
+import com.roleatlas.posting.repository.SkillAliasRepository;
 import com.roleatlas.posting.repository.SkillRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -91,6 +94,9 @@ class LlmExtractionPipelineIntegrationTest extends PostgresIntegrationTestBase {
 
     @Autowired
     private SkillRepository skillRepository;
+
+    @Autowired
+    private SkillAliasRepository skillAliasRepository;
 
     @Autowired
     private LlmExtractionOrchestrator extractionOrchestrator;
@@ -566,6 +572,69 @@ class LlmExtractionPipelineIntegrationTest extends PostgresIntegrationTestBase {
                         "Docker:PREFERRED",
                         "Kubernetes:UNSPECIFIED"
                 );
+    }
+
+    @Test
+    void rejectsPreexistingBadCompetencyAliasesAndDecomposesPreexistingSlashAliases() {
+        Instant now = Instant.parse("2026-12-16T03:00:00Z");
+        atsCompanySourceRepository.save(
+                new AtsCompanySource(AtsType.GREENHOUSE, "dyn-gh", "Dynamic Corp", CompanyType.PRIVATE_PUBLIC_ATS, false, true, now)
+        );
+        JobPosting posting = createPosting(
+                AtsType.GREENHOUSE, "dyn-gh", "dy-1", "Dynamic Corp",
+                "Backend Engineer", JobDomain.IT, "dyn-key-1", now
+        );
+
+        Skill badExp = skillRepository.save(new Skill("3+ years of relevant experience", SkillItemType.COMPETENCY));
+        Skill badYears = skillRepository.save(new Skill("5+ years", SkillItemType.COMPETENCY));
+        Skill badJavaKotlin = skillRepository.save(new Skill("Java/Kotlin", SkillItemType.TECH_STACK));
+        Skill badBeamSpark = skillRepository.save(new Skill("Beam/Spark", SkillItemType.TECH_STACK));
+        skillAliasRepository.saveAll(List.of(
+                new SkillAlias("3+ years of relevant experience", badExp),
+                new SkillAlias("5+ years", badYears),
+                new SkillAlias("java/kotlin", badJavaKotlin),
+                new SkillAlias("beam/spark", badBeamSpark)
+        ));
+
+        try {
+            String body = "자격 요건: 3+ years of relevant experience, 5+ years, Java/Kotlin, Beam/Spark, CI/CD, system design.";
+            MockChatModelConfig.RESPONSES.add("""
+                    {
+                      "jobDomain": "IT",
+                      "roleCategoryCode": "BACKEND",
+                      "seniorityLevel": "EXPERIENCED",
+                      "requirements": [
+                        {"itemType":"COMPETENCY","requirementType":"REQUIRED","skillName":"3+ years of relevant experience","originalSpelling":"3+ years of relevant experience","evidenceQuote":"3+ years of relevant experience","requirementContext":true},
+                        {"itemType":"COMPETENCY","requirementType":"REQUIRED","skillName":"5+ years","originalSpelling":"5+ years","evidenceQuote":"5+ years","requirementContext":true},
+                        {"itemType":"TECH_STACK","requirementType":"REQUIRED","skillName":"Java/Kotlin","originalSpelling":"Java/Kotlin","evidenceQuote":"Java/Kotlin, Beam/Spark","requirementContext":true},
+                        {"itemType":"TECH_STACK","requirementType":"PREFERRED","skillName":"Beam/Spark","originalSpelling":"Beam/Spark","evidenceQuote":"Java/Kotlin, Beam/Spark","requirementContext":true},
+                        {"itemType":"TECH_STACK","requirementType":"REQUIRED","skillName":"CI/CD","originalSpelling":"CI/CD","evidenceQuote":"CI/CD, system design","requirementContext":true},
+                        {"itemType":"COMPETENCY","requirementType":"REQUIRED","skillName":"system design","originalSpelling":"system design","evidenceQuote":"CI/CD, system design","requirementContext":true}
+                      ]
+                    }
+                    """);
+
+            ExtractionRunResult result = extractionOrchestrator.extractPendingPostings(Map.of(posting.getId(), body));
+            assertThat(result.extractedCount()).isEqualTo(1);
+
+            List<JobRequirement> reqs = jobRequirementRepository.findAllByPostingId(posting.getId());
+            assertThat(reqs).extracting(this::canonicalNameOf)
+                    .containsExactlyInAnyOrder("Java", "Kotlin", "Apache Beam", "Spark", "CI/CD", "시스템 설계");
+        } finally {
+            jobRequirementRepository.deleteAll();
+            skillAliasRepository.deleteAllById(List.of(
+                    "3+ years of relevant experience",
+                    "5+ years",
+                    "java/kotlin",
+                    "beam/spark"
+            ));
+            skillRepository.deleteAllById(List.of(
+                    badExp.getId(),
+                    badYears.getId(),
+                    badJavaKotlin.getId(),
+                    badBeamSpark.getId()
+            ));
+        }
     }
 
     private String canonicalNameOf(JobRequirement requirement) {
