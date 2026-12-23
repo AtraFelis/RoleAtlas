@@ -82,13 +82,13 @@
 ## 기술 선택과 미결 사항
 
 - **확정된 선행 결정**: 무로그인 공개 웹·표본 구성 투명 표기·원문 문장 미저장([ADR 0001](../decisions/0001-job-posting-sources.md)), Docker PostgreSQL·월 0원 운영([ADR 0002](../decisions/0002-free-tier-tech-stack.md)), Java 21·Spring Boot·React/TypeScript/Vite SPA 정적 서빙([ADR 0003](../decisions/0003-language-and-framework.md)).
-- **확정·구현된 기본값 (Phase 3 반영)**:
+- **확정·구현된 기본값 (Phase 3·4 반영)**:
   1. **대표 직무 선정 기준 (`defaultRoleCode`)**: 비-`OTHER` 직무 중 집계 공고가 가장 많은 직무(모두 0건이고 `OTHER > 0`이면 `OTHER`, 전체 0건이면 `BACKEND`).
   2. **순위 동률 정렬 및 페이지 크기**: `postingCount DESC, requiredCount DESC, canonicalName ASC`(+ `skillId` 안정 정렬) 및 근거 목록 페이지당 20건(최대 50건).
-- **남은 미결 사항 (Phase 4 착수 전 확인·승인 필요)**:
-  1. **프런트엔드 신규 라이브러리 도입**: 데이터 패칭(`@tanstack/react-query`), 라우팅(`react-router`), 테스트(`vitest`/`@testing-library/react`/`jsdom`) 등은 [승인 기준](../../AGENTS.md#권한)에 따라 프런트엔드 구현 착수 전 후보와 함께 승인을 받는다.
-  2. **화면 시안 최종 정리**: [디자인 가이드](../DESIGN.md)의 시안 A/B 및 Remix SaaS 프로토타입과 확정 명세(표본 구성 표기, 기술/역량 분리, 근거 패널) 차이를 반영해 구현 전 최종 화면 배치를 맞춘다.
-  3. **인용 허용 출처 추가 시 근거 문구 길이 제한**: 추후 `INT-009`에서 알리오 등 허용 출처가 들어올 때 최대 길이(예: 200자)를 확정한다.
+  3. **프런트엔드 도입 라이브러리 및 테마**: `@tanstack/react-query` v5, `react-router` v7, `vitest` + `@testing-library/react` + `@testing-library/jest-dom` + `@testing-library/user-event` + `jsdom` 사용자 승인 완료. 화면은 Remix SaaS 프로토타입의 **8개 고대비 테마(WCAG 2.2 AA)** 를 유지하되 API 없는 프로토타입 요소(경력 필터, 비교 차트, 개인 체크리스트, CSV)는 제거했다([디자인 가이드](../DESIGN.md), `frontend/AGENTS.md`).
+- **남은 미결 사항**:
+  1. **인용 허용 출처 추가 시 근거 문구 길이 제한**: 추후 `INT-009`에서 알리오 등 허용 출처가 들어올 때 최대 길이(예: 200자)를 확정한다.
+  2. **CI 프런트엔드 자동 검사 확장(선택 후속)**: `.github/workflows/harness.yml`에 `frontend` 타입 검사·테스트·빌드 잡을 추가하는 작업은 `risk:high` 하네스 PR로 별도 승인 후 진행한다.
 
 ## 검증
 
