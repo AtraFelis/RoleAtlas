@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ko" data-theme="forest-ochre">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light dark" />
+  <title>RoleAtlas — IT 직무별 요구 기술·역량 수요 대시보드</title>
+  <meta name="description" content="공개 ATS 국내 IT 채용 공고 기반 직무별 기술 스택·직무 역량 수요 순위와 실제 공고 근거를 로그인 없이 확인하는 RoleAtlas 대시보드." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Sans+KR:wght@400;500;600;700&family=Urbanist:wght@600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    (function () {
+      try {
+        var valid = {
+          'forest-ochre': true,
+          'forest-dark': true,
+          'lavender-press': true,
+          'newsprint': true,
+          'night-edition': true,
+          'gazette-mono': true,
+          'swiss-poster': true,
+          'riso-pastel': true
+        };
+        var saved = localStorage.getItem('roleatlas.theme');
+        if (saved === 'light') saved = 'forest-ochre';
+        if (saved === 'dark') saved = 'forest-dark';
+        if (saved && valid[saved]) {
+          document.documentElement.setAttribute('data-theme', saved);
+        }
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module" src="/src/main.tsx"></script>
+</body>
+</html>
