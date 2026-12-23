@@ -20,6 +20,7 @@ import com.roleatlas.posting.repository.AtsCompanySourceRepository;
 import com.roleatlas.posting.repository.JobPostingRepository;
 import com.roleatlas.posting.repository.JobPostingSourceRepository;
 import com.roleatlas.posting.repository.JobRequirementRepository;
+import com.roleatlas.posting.repository.SkillRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -87,6 +88,9 @@ class LlmExtractionPipelineIntegrationTest extends PostgresIntegrationTestBase {
 
     @Autowired
     private JobRequirementRepository jobRequirementRepository;
+
+    @Autowired
+    private SkillRepository skillRepository;
 
     @Autowired
     private LlmExtractionOrchestrator extractionOrchestrator;
@@ -399,6 +403,165 @@ class LlmExtractionPipelineIntegrationTest extends PostgresIntegrationTestBase {
         List<JobRequirement> reqs = jobRequirementRepository.findAllByPostingId(posting.getId());
         assertThat(reqs).hasSize(1);
         assertThat(reqs.getFirst().getOriginalSpelling()).isEqualTo("k8s");
+    }
+
+    @Test
+    void mergesLiveEvalAliasesAndReclassifiesOauthSsoToTechStack() {
+        Instant now = Instant.parse("2026-12-16T03:00:00Z");
+        atsCompanySourceRepository.save(
+                new AtsCompanySource(AtsType.GREENHOUSE, "alias-gh", "Alias Corp", CompanyType.PRIVATE_PUBLIC_ATS, false, true, now)
+        );
+        JobPosting posting = createPosting(
+                AtsType.GREENHOUSE, "alias-gh", "al-1", "Alias Corp",
+                "Senior Full-Stack Engineer", JobDomain.IT, "alias-key-1", now
+        );
+
+        String body = "자격 요건: React Query, TanStack Query, Protobuf, Protocol Buffers, WebSocket, WebSockets, React Testing Library, Testing Library, OAuth, SSO 경험.";
+        MockChatModelConfig.RESPONSES.add("""
+                {
+                  "jobDomain": "IT",
+                  "roleCategoryCode": "FULLSTACK",
+                  "seniorityLevel": "EXPERIENCED",
+                  "requirements": [
+                    {"itemType":"TECH_STACK","requirementType":"REQUIRED","skillName":"React Query","originalSpelling":"React Query","evidenceQuote":"React Query, TanStack Query","requirementContext":true},
+                    {"itemType":"TECH_STACK","requirementType":"REQUIRED","skillName":"TanStack Query","originalSpelling":"TanStack Query","evidenceQuote":"React Query, TanStack Query","requirementContext":true},
+                    {"itemType":"TECH_STACK","requirementType":"REQUIRED","skillName":"Protobuf","originalSpelling":"Protobuf","evidenceQuote":"Protobuf, Protocol Buffers","requirementContext":true},
+                    {"itemType":"TECH_STACK","requirementType":"REQUIRED","skillName":"Protocol Buffers","originalSpelling":"Protocol Buffers","evidenceQuote":"Protobuf, Protocol Buffers","requirementContext":true},
+                    {"itemType":"TECH_STACK","requirementType":"REQUIRED","skillName":"WebSocket","originalSpelling":"WebSocket","evidenceQuote":"WebSocket, WebSockets","requirementContext":true},
+                    {"itemType":"TECH_STACK","requirementType":"REQUIRED","skillName":"WebSockets","originalSpelling":"WebSockets","evidenceQuote":"WebSocket, WebSockets","requirementContext":true},
+                    {"itemType":"TECH_STACK","requirementType":"REQUIRED","skillName":"React Testing Library","originalSpelling":"React Testing Library","evidenceQuote":"React Testing Library, Testing Library","requirementContext":true},
+                    {"itemType":"TECH_STACK","requirementType":"REQUIRED","skillName":"Testing Library","originalSpelling":"Testing Library","evidenceQuote":"React Testing Library, Testing Library","requirementContext":true},
+                    {"itemType":"COMPETENCY","requirementType":"REQUIRED","skillName":"OAuth","originalSpelling":"OAuth","evidenceQuote":"OAuth, SSO 경험","requirementContext":true},
+                    {"itemType":"COMPETENCY","requirementType":"REQUIRED","skillName":"SSO","originalSpelling":"SSO","evidenceQuote":"OAuth, SSO 경험","requirementContext":true}
+                  ]
+                }
+                """);
+
+        ExtractionRunResult result = extractionOrchestrator.extractPendingPostings(Map.of(posting.getId(), body));
+        assertThat(result.extractedCount()).isEqualTo(1);
+
+        List<JobRequirement> reqs = jobRequirementRepository.findAllByPostingId(posting.getId());
+        assertThat(reqs).hasSize(6);
+        assertThat(reqs).extracting(this::canonicalNameOf)
+                .containsExactlyInAnyOrder("TanStack Query", "Protobuf", "WebSocket", "Testing Library", "OAuth", "SSO");
+        assertThat(reqs).allSatisfy(r -> assertThat(r.getItemType()).isEqualTo(SkillItemType.TECH_STACK));
+    }
+
+    @Test
+    void splitsCompoundSlashSkillsPreservesSingleConceptsAndRejectsContradictions() {
+        Instant now = Instant.parse("2026-12-16T03:00:00Z");
+        atsCompanySourceRepository.save(
+                new AtsCompanySource(AtsType.GREENHOUSE, "slash-gh", "Slash Corp", CompanyType.PRIVATE_PUBLIC_ATS, false, true, now)
+        );
+        JobPosting posting = createPosting(
+                AtsType.GREENHOUSE, "slash-gh", "sl-1", "Slash Corp",
+                "Backend Engineer", JobDomain.IT, "slash-key-1", now
+        );
+
+        String body = "자격 요건: Beam/Spark, CI/CD, Java/Kotlin 경험이 필요합니다.";
+        MockChatModelConfig.RESPONSES.add("""
+                {
+                  "jobDomain": "IT",
+                  "roleCategoryCode": "BACKEND",
+                  "seniorityLevel": "EXPERIENCED",
+                  "requirements": [
+                    {"itemType":"TECH_STACK","requirementType":"PREFERRED","skillName":"Beam/Spark","originalSpelling":"Beam/Spark","evidenceQuote":"Beam/Spark, CI/CD","requirementContext":true},
+                    {"itemType":"TECH_STACK","requirementType":"REQUIRED","skillName":"CI/CD","originalSpelling":"CI/CD","evidenceQuote":"Beam/Spark, CI/CD","requirementContext":true},
+                    {"itemType":"TECH_STACK","requirementType":"REQUIRED","skillName":"Kubernetes","originalSpelling":"Java/Kotlin","evidenceQuote":"CI/CD, Java/Kotlin 경험","requirementContext":true}
+                  ]
+                }
+                """);
+
+        ExtractionRunResult result = extractionOrchestrator.extractPendingPostings(Map.of(posting.getId(), body));
+        assertThat(result.extractedCount()).isEqualTo(1);
+
+        List<JobRequirement> reqs = jobRequirementRepository.findAllByPostingId(posting.getId());
+        assertThat(reqs).extracting(this::canonicalNameOf)
+                .containsExactlyInAnyOrder("Apache Beam", "Spark", "CI/CD");
+    }
+
+    @Test
+    void filtersVerboseAndDegreeCompetenciesWhileKeepingConciseCompetencies() {
+        Instant now = Instant.parse("2026-12-16T03:00:00Z");
+        atsCompanySourceRepository.save(
+                new AtsCompanySource(AtsType.GREENHOUSE, "comp-gh", "Comp Corp", CompanyType.PRIVATE_PUBLIC_ATS, false, true, now)
+        );
+        JobPosting posting = createPosting(
+                AtsType.GREENHOUSE, "comp-gh", "cp-1", "Comp Corp",
+                "ML Research Scientist", JobDomain.IT, "comp-key-1", now
+        );
+
+        String body = "자격 요건: 머신러닝 기반 제품이나 서비스를 개발하고 개선한 경력, 머신러닝 및 관련 분야의 박사 학위, 추천 시스템, 강화학습, LLM 및 AI Agent, software development experience across backend, frontend, or full-stack systems, Korean and English, system design, contrastive learning.";
+        MockChatModelConfig.RESPONSES.add("""
+                {
+                  "jobDomain": "IT",
+                  "roleCategoryCode": "DATA_AI_ML",
+                  "seniorityLevel": "EXPERIENCED",
+                  "requirements": [
+                    {"itemType":"COMPETENCY","requirementType":"REQUIRED","skillName":"머신러닝 기반 제품이나 서비스를 개발하고 개선한 경력","originalSpelling":"머신러닝 기반 제품이나 서비스를 개발하고 개선한 경력","evidenceQuote":"머신러닝 기반 제품이나 서비스를 개발하고 개선한 경력","requirementContext":true},
+                    {"itemType":"COMPETENCY","requirementType":"REQUIRED","skillName":"머신러닝 및 관련 분야의 박사 학위","originalSpelling":"머신러닝 및 관련 분야의 박사 학위","evidenceQuote":"머신러닝 및 관련 분야의 박사 학위","requirementContext":true},
+                    {"itemType":"COMPETENCY","requirementType":"PREFERRED","skillName":"추천 시스템, 강화학습, LLM 및 AI Agent","originalSpelling":"추천 시스템, 강화학습, LLM 및 AI Agent","evidenceQuote":"추천 시스템, 강화학습, LLM 및 AI Agent","requirementContext":true},
+                    {"itemType":"COMPETENCY","requirementType":"REQUIRED","skillName":"software development experience across backend, frontend, or full-stack systems","originalSpelling":"software development experience across backend, frontend, or full-stack systems","evidenceQuote":"software development experience across backend, frontend, or full-stack systems","requirementContext":true},
+                    {"itemType":"COMPETENCY","requirementType":"REQUIRED","skillName":"Korean and English","originalSpelling":"Korean and English","evidenceQuote":"Korean and English","requirementContext":true},
+                    {"itemType":"COMPETENCY","requirementType":"REQUIRED","skillName":"system design","originalSpelling":"system design","evidenceQuote":"system design, contrastive learning","requirementContext":true},
+                    {"itemType":"COMPETENCY","requirementType":"PREFERRED","skillName":"contrastive learning","originalSpelling":"contrastive learning","evidenceQuote":"system design, contrastive learning","requirementContext":true}
+                  ]
+                }
+                """);
+
+        ExtractionRunResult result = extractionOrchestrator.extractPendingPostings(Map.of(posting.getId(), body));
+        assertThat(result.extractedCount()).isEqualTo(1);
+
+        List<JobRequirement> reqs = jobRequirementRepository.findAllByPostingId(posting.getId());
+        assertThat(reqs).extracting(this::canonicalNameOf)
+                .containsExactlyInAnyOrder("시스템 설계", "contrastive learning");
+    }
+
+    @Test
+    void dropsRedundantUnspecifiedWhenExplicitTypeExistsButKeepsRequiredPreferredAndStandaloneUnspecified() {
+        Instant now = Instant.parse("2026-12-16T03:00:00Z");
+        atsCompanySourceRepository.save(
+                new AtsCompanySource(AtsType.GREENHOUSE, "dup-gh", "Dup Corp", CompanyType.PRIVATE_PUBLIC_ATS, false, true, now)
+        );
+        JobPosting posting = createPosting(
+                AtsType.GREENHOUSE, "dup-gh", "dp-1", "Dup Corp",
+                "Platform Engineer", JobDomain.IT, "dup-key-1", now
+        );
+
+        String body = "자격 요건: Terraform, Docker, Kubernetes. 우대 사항: Docker. 기타: Terraform.";
+        MockChatModelConfig.RESPONSES.add("""
+                {
+                  "jobDomain": "IT",
+                  "roleCategoryCode": "DEVOPS_INFRA",
+                  "seniorityLevel": "EXPERIENCED",
+                  "requirements": [
+                    {"itemType":"TECH_STACK","requirementType":"REQUIRED","skillName":"Terraform","originalSpelling":"Terraform","evidenceQuote":"자격 요건: Terraform, Docker, Kubernetes","requirementContext":true},
+                    {"itemType":"TECH_STACK","requirementType":"UNSPECIFIED","skillName":"Terraform","originalSpelling":"Terraform","evidenceQuote":"기타: Terraform","requirementContext":true},
+                    {"itemType":"TECH_STACK","requirementType":"REQUIRED","skillName":"Docker","originalSpelling":"Docker","evidenceQuote":"자격 요건: Terraform, Docker, Kubernetes","requirementContext":true},
+                    {"itemType":"TECH_STACK","requirementType":"PREFERRED","skillName":"Docker","originalSpelling":"Docker","evidenceQuote":"우대 사항: Docker","requirementContext":true},
+                    {"itemType":"TECH_STACK","requirementType":"UNSPECIFIED","skillName":"Kubernetes","originalSpelling":"Kubernetes","evidenceQuote":"자격 요건: Terraform, Docker, Kubernetes","requirementContext":true}
+                  ]
+                }
+                """);
+
+        ExtractionRunResult result = extractionOrchestrator.extractPendingPostings(Map.of(posting.getId(), body));
+        assertThat(result.extractedCount()).isEqualTo(1);
+
+        List<JobRequirement> reqs = jobRequirementRepository.findAllByPostingId(posting.getId());
+        assertThat(reqs).hasSize(4);
+        assertThat(reqs).extracting(r -> canonicalNameOf(r) + ":" + r.getRequirementType())
+                .containsExactlyInAnyOrder(
+                        "Terraform:REQUIRED",
+                        "Docker:REQUIRED",
+                        "Docker:PREFERRED",
+                        "Kubernetes:UNSPECIFIED"
+                );
+    }
+
+    private String canonicalNameOf(JobRequirement requirement) {
+        return skillRepository.findById(requirement.getSkill().getId())
+                .orElseThrow()
+                .getCanonicalName();
     }
 
     private JobPosting createPosting(

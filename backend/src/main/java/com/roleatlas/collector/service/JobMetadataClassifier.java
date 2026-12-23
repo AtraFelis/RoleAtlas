@@ -101,6 +101,22 @@ public class JobMetadataClassifier {
 
     private static final Pattern URL_PATTERN = Pattern.compile("(?i)https?://\\S+");
 
+    private static final Pattern TALENT_POOL_TITLE_PATTERN = Pattern.compile(
+            "(?i)인재\\s*풀|인재\\s*등록|채용\\s*관심\\s*등록|상시\\s*인재|입사\\s*관심\\s*등록"
+                    + "|\\bexpression\\s+of\\s+interest\\b"
+                    + "|\\btalent\\s+(?:pool|community|network)\\b"
+                    + "|\\bgeneral\\s+(?:application|interest|consideration|submission)\\b"
+                    + "|\\bdon['’]?t\\s+see\\s+(?:a|the|your)\\s+(?:role|job|position)\\b"
+                    + "|\\bfuture\\s+(?:opportunities|openings)\\b"
+    );
+
+    public boolean isTalentPoolPosting(String title) {
+        if (title == null || title.isBlank()) {
+            return false;
+        }
+        return TALENT_POOL_TITLE_PATTERN.matcher(title).find();
+    }
+
     public boolean hasUsableTextBody(String cleanedBody) {
         if (cleanedBody == null || cleanedBody.isBlank()) {
             return false;

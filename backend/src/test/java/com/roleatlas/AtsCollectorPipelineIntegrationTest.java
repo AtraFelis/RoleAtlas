@@ -646,6 +646,43 @@ class AtsCollectorPipelineIntegrationTest extends PostgresIntegrationTestBase {
         assertThat(completed.get().getFinishedAt()).isNotNull();
     }
 
+    @Test
+    void excludesTalentPoolPostingsDuringCollection() {
+        Instant now = Instant.now();
+        atsCompanySourceRepository.save(
+                new AtsCompanySource(AtsType.GREENHOUSE, "pool-gh", "Pool Test Co", CompanyType.PRIVATE_PUBLIC_ATS, false, true, now)
+        );
+        ROUTES.put("/v1/boards/pool-gh/jobs", MockResponse.ok("""
+                {
+                  "jobs": [
+                    {
+                      "id": 9001,
+                      "title": "채용관심등록 Expression of Interest: Software Engineer - Korea",
+                      "location": {"name": "Seoul, South Korea"},
+                      "departments": [{"name": "Engineering"}],
+                      "absolute_url": "https://boards.greenhouse.io/pool-gh/jobs/9001",
+                      "content": "<p>주요 업무: 상시 채용 관심 등록 포지션으로 향후 적합한 포지션 오픈 시 연락드립니다. Java, AWS, GCP 경험자 환영합니다.</p>"
+                    },
+                    {
+                      "id": 9002,
+                      "title": "Backend Engineer",
+                      "location": {"name": "Seoul, South Korea"},
+                      "departments": [{"name": "Engineering"}],
+                      "absolute_url": "https://boards.greenhouse.io/pool-gh/jobs/9002",
+                      "content": "<p>주요 업무: Java 및 Spring Boot 기반 결제 API 서버를 설계하고 운영합니다. 자격 요건: PostgreSQL 경험.</p>"
+                    }
+                  ]
+                }
+                """));
+
+        CollectionRunResult result = atsCollectorService.collectAllEnabledBoards();
+        assertThat(result.koreaStored()).isEqualTo(1);
+
+        List<JobPosting> stored = jobPostingRepository.findAll();
+        assertThat(stored).hasSize(1);
+        assertThat(stored.getFirst().getOriginalTitle()).isEqualTo("Backend Engineer");
+    }
+
     private record MockResponse(int status, String body) {
         static MockResponse ok(String body) {
             return new MockResponse(200, body);

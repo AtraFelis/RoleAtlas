@@ -130,6 +130,9 @@ public class AtsCollectorService {
                 seenExternalIds.add(externalJobId);
 
                 try {
+                    if (metadataClassifier.isTalentPoolPosting(rawJob.title())) {
+                        continue;
+                    }
                     String cleanedBody = htmlTextCleaner.clean(rawJob.rawBody(), rawJob.htmlBody());
                     if (!metadataClassifier.hasUsableTextBody(cleanedBody)) {
                         continue;
