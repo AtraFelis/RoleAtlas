@@ -12,6 +12,7 @@ description: RoleAtlas의 문서·코드·DB·배치 변경 후 결정론적 검
 - **문서·스킬 변경**: `node scripts/check-docs.mjs`
 - **하네스 스크립트·훅·리뷰 게이트 변경**(`scripts/`, `.githooks/`, `.github/`): `node --test scripts/*.test.mjs`, `python3 -B -I scripts/test_review_score.py`
 - **백엔드 변경**(`backend/`): Gradle 빌드·테스트(실패 시 실패 테스트명과 핵심 원인 라인만 요약한다).
+- **프런트엔드 변경**(`frontend/`): `cd frontend && npm run typecheck && npm test && npm run build`
 
 ## PR 위험 등급 확인
 
