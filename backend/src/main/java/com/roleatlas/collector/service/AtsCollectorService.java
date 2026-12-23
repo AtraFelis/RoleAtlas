@@ -6,6 +6,7 @@ import com.roleatlas.collector.config.CollectorProperties;
 import com.roleatlas.common.AtsType;
 import com.roleatlas.common.ExtractionStatus;
 import com.roleatlas.common.JobDomain;
+import com.roleatlas.common.PostingStatus;
 import com.roleatlas.common.SeniorityLevel;
 import com.roleatlas.common.TextHashUtils;
 import com.roleatlas.dedup.service.CollectedJobCandidate;
@@ -18,6 +19,7 @@ import com.roleatlas.posting.domain.JobPostingSource;
 import com.roleatlas.posting.repository.AtsCompanySourceRepository;
 import com.roleatlas.posting.repository.JobPostingRepository;
 import com.roleatlas.posting.repository.JobPostingSourceRepository;
+import com.roleatlas.posting.repository.JobRequirementRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -40,6 +42,7 @@ public class AtsCollectorService {
     private final AtsCompanySourceRepository sourceRepository;
     private final JobPostingRepository postingRepository;
     private final JobPostingSourceRepository postingSourceRepository;
+    private final JobRequirementRepository jobRequirementRepository;
     private final Map<AtsType, AtsClient> clientsByType;
     private final HtmlTextCleaner htmlTextCleaner;
     private final PiiMaskingService piiMaskingService;
@@ -54,6 +57,7 @@ public class AtsCollectorService {
             AtsCompanySourceRepository sourceRepository,
             JobPostingRepository postingRepository,
             JobPostingSourceRepository postingSourceRepository,
+            JobRequirementRepository jobRequirementRepository,
             List<AtsClient> clients,
             HtmlTextCleaner htmlTextCleaner,
             PiiMaskingService piiMaskingService,
@@ -67,6 +71,7 @@ public class AtsCollectorService {
         this.sourceRepository = sourceRepository;
         this.postingRepository = postingRepository;
         this.postingSourceRepository = postingSourceRepository;
+        this.jobRequirementRepository = jobRequirementRepository;
         this.clientsByType = new EnumMap<>(AtsType.class);
         for (AtsClient client : clients) {
             this.clientsByType.put(client.supportedType(), client);
@@ -125,11 +130,15 @@ public class AtsCollectorService {
                     continue;
                 }
                 String externalJobId = rawJob.externalJobId().trim();
-                // Track every live external job ID present in the feed before filtering
-                // so a still-live listing that fails body/location filters is not falsely closed.
-                seenExternalIds.add(externalJobId);
 
                 try {
+                    if (metadataClassifier.isTalentPoolPosting(rawJob.title())) {
+                        closedCount += deactivateStoredTalentPoolSource(source, externalJobId, boardNow);
+                        continue;
+                    }
+                    // Track every live external job ID present in the feed before filtering
+                    // so a still-live listing that fails body/location filters is not falsely closed.
+                    seenExternalIds.add(externalJobId);
                     String cleanedBody = htmlTextCleaner.clean(rawJob.rawBody(), rawJob.htmlBody());
                     if (!metadataClassifier.hasUsableTextBody(cleanedBody)) {
                         continue;
@@ -217,6 +226,51 @@ public class AtsCollectorService {
                 closedCount,
                 Map.copyOf(inMemoryBodies)
         );
+    }
+
+    private int deactivateStoredTalentPoolSource(
+            AtsCompanySource source,
+            String externalJobId,
+            Instant now
+    ) {
+        Integer result = transactionTemplate.execute(status -> {
+            JobPostingSource existingSource = postingSourceRepository
+                    .findByAtsTypeAndBoardTokenAndExternalJobId(
+                            source.getAtsType(),
+                            source.getBoardToken(),
+                            externalJobId
+                    )
+                    .orElse(null);
+            if (existingSource == null) {
+                return 0;
+            }
+            if (existingSource.isActive()) {
+                existingSource.markInactive();
+                postingSourceRepository.save(existingSource);
+                postingSourceRepository.flush();
+            }
+
+            Long postingId = existingSource.getPosting().getId();
+            if (postingSourceRepository.countByPostingIdAndActiveTrue(postingId) != 0) {
+                return 0;
+            }
+
+            JobPosting posting = postingRepository.findById(postingId).orElse(null);
+            if (posting == null) {
+                return 0;
+            }
+
+            boolean wasOpen = posting.getStatus() == PostingStatus.OPEN;
+            if (metadataClassifier.isTalentPoolPosting(posting.getOriginalTitle())) {
+                posting.markClosedAndExcluded(now);
+                jobRequirementRepository.deleteAllByPostingId(postingId);
+            } else {
+                posting.markClosed(now);
+            }
+            postingRepository.save(posting);
+            return wasOpen ? 1 : 0;
+        });
+        return result != null ? result : 0;
     }
 
     private int reconcileClosedJobsAndMarkFetched(
