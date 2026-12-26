@@ -1,6 +1,6 @@
 # 프로젝트 구조
 
-단일 저장소 안에 `backend/`(Spring Boot 4.2 · Flyway · 공개 ATS 3종 수집 · Spring AI 2.1 멀티 LLM 추출 · 6개월 IT 집계 · 무로그인 조회 REST API), `frontend/`(React 19 · TypeScript · Vite 8 · 8개 테마 · Nginx 프록시), `docker-compose.yml`, 문서(`docs/`), 하네스(`scripts/`, `.githooks/`, `.github/`, `.agents/skills/`)가 있다. 최신 구현 상태와 다음 단계는 [MVP 구현 실행 계획](docs/exec-plans/active/mvp-implementation.md)과 실제 코드를 기준으로 확인한다.
+단일 저장소 안에 `backend/`(Spring Boot 4.2 · Flyway `V1`~`V3` · 공개 ATS 3종 수집 · Spring AI 2.1 멀티 LLM 추출 · 6개월 IT 집계 · 무로그인 조회 및 Phase 5 분석 REST API), `frontend/`(React 19 · TypeScript · Vite 8 · 8개 테마 · 하이브리드 기능 게이팅 · Nginx 프록시), `docker-compose.yml`, 문서(`docs/`), 하네스(`scripts/`, `.githooks/`, `.github/`, `.agents/skills/`)가 있다. 최신 구현 상태와 다음 단계는 [MVP 구현 실행 계획](docs/exec-plans/active/mvp-implementation.md), [2차 확장(Phase 5) 실행 계획](docs/exec-plans/active/phase5-expansion.md), 그리고 실제 코드를 기준으로 확인한다.
 
 ## 폴더 구조
 
@@ -24,7 +24,7 @@ RoleAtlas/
 │   ├── design-docs/            # 기술 설계 (Living SSOT)
 │   ├── decisions/              # 기술 결정 기록 (ADR, 불변)
 │   ├── exec-plans/
-│   │   ├── active/             # 활성 실행 계획 (mvp-implementation.md)
+│   │   ├── active/             # 활성 실행 계획 (mvp-implementation.md, phase5-expansion.md)
 │   │   └── completed/
 │   ├── templates/              # ADR · 실행 계획 양식
 │   ├── harness.md

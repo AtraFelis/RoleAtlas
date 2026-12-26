@@ -2,7 +2,7 @@
 
 IT/개발 취준생과 구직자가 관심 직무의 채용 공고를 바탕으로 어떤 기술과 역량부터 준비할지 판단할 수 있도록 돕는 서비스다.
 
-**[제품 방향(동결)](intent.md) · [기술 설계](docs/design-docs/README.md) · [기술 결정(ADR)](docs/decisions/README.md) · [MVP 실행 계획](docs/exec-plans/active/mvp-implementation.md) · [에이전트 지침](AGENTS.md) · [구조 안내](ARCHITECTURE.md)**
+**[제품 방향(동결)](intent.md) · [기술 설계](docs/design-docs/README.md) · [기술 결정(ADR)](docs/decisions/README.md) · [MVP 실행 계획](docs/exec-plans/active/mvp-implementation.md) · [Phase 5 실행 계획](docs/exec-plans/active/phase5-expansion.md) · [에이전트 지침](AGENTS.md) · [구조 안내](ARCHITECTURE.md)**
 
 ## 새 대화에서 시작하기
 
@@ -32,6 +32,6 @@ python3 -B -I scripts/test_review_score.py
 
 ## 작업을 이어갈 때
 
-- [MVP 구현 실행 계획](docs/exec-plans/active/mvp-implementation.md)에서 현재 Phase와 다음 작업을 확인한다.
+- [MVP 구현 실행 계획](docs/exec-plans/active/mvp-implementation.md)과 [2차 확장(Phase 5) 실행 계획](docs/exec-plans/active/phase5-expansion.md)에서 완료 내역과 후속 운영 작업을 확인한다.
 - [기술 설계](docs/design-docs/README.md)와 [결정 기록](docs/decisions/README.md)에서 변경에 영향을 주는 계약과 근거를 확인한다.
 - [디자인 가이드](docs/DESIGN.md)와 `frontend/AGENTS.md`에 Phase 4에서 채택한 Remix SaaS 8개 테마 시스템과 토큰 유지보수 규칙이 정리되어 있다.
