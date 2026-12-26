@@ -14,17 +14,22 @@ npm run build       # tsc --noEmit && vite build
 
 ## Architecture
 
-- `src/api/types.ts`, `client.ts`, `queries.ts`: 1:1 typed client for `/api/v1/roles`, `/roles/{roleCode}/demand`, `/roles/{roleCode}/items/{skillId}/evidence`, `/health`. Uses `@tanstack/react-query` v5 (`staleTime: 5m`, pagination-only `placeholderData` on evidence queries, no retry on 4xx).
-- `src/data/themes.ts` & `src/styles/tokens.css`: All 8 WCAG 2.2 AA themes (`forest-ochre` default, `forest-dark`, `lavender-press`, `newsprint`, `night-edition`, `gazette-mono`, `swiss-poster`, `riso-pastel`).
+- `src/api/`:
+  - `types.ts`, `client.ts`, `queries.ts`: Typed clients and `@tanstack/react-query` v5 hooks (`staleTime: 5m`, pagination-only `placeholderData` on evidence queries, no retry on 4xx) for `/api/v1/features`, `/skills/catalog`, `/roles`, `/demand`, `/evidence` (`seniority`, `coSkillId`, `companyName`, `periodBucket`), `/associations/{skillId}`, `/compare/roles`, `/health`.
+  - Feature API modules: `experienceGapApi.ts`, `personalGapApi.ts`, `trendsAndCompaniesApi.ts`.
+- `src/data/themes.ts` & `src/styles/tokens.css`: All 8 WCAG 2.2 AA themes (`forest-ochre` default, `forest-dark`, `lavender-press`, `newsprint`, `night-edition`, `gazette-mono`, `swiss-poster`, `riso-pastel`) including Phase 5 semantic chart & badge tokens (`--chart-entry`, `--chart-experienced`, `--chart-connector`, `--chart-series-1..5`, `--badge-repeat/warning/preview-*`).
+- `src/utils/userProfileStore.ts`: Storage abstraction (`LocalStorageUserProfileStore` with `QuotaExceeded`/restricted-mode memory fallback) for selected role, recent roles (max 4), theme, and personal gap profile. UI components must never access `localStorage` directly.
 - `src/components/`:
-  - `Header.tsx`, `RoleHeroBar.tsx`, `SampleKpiStrip.tsx`, `DemandSection.tsx`, `Footer.tsx`
+  - `AppShell.tsx`, `Header.tsx`, `FeatureGate.tsx` (hybrid gating + `?preview=all` / `VITE_ENABLE_PREVIEW_FEATURES=true`), `Footer.tsx`
+  - `RoleHeroBar.tsx`, `RoleSearchCombobox.tsx`, `SampleKpiStrip.tsx`, `DemandSection.tsx`, `KeywordDetailTable.tsx`, `SkillAssociationsPanel.tsx`
   - `EvidenceDrawer.tsx`, `ThemeSettingsDrawer.tsx`: Native `<dialog>` right slide-over drawers using `src/utils/useNativeDialog.ts` (`showModal()`, `closedby="any"` + Safari pointerdown/pointerup fallback).
-- `src/pages/DashboardPage.tsx`: URL-synced React Router v7 routes (`/` and `/roles/:roleCode?type=ALL|REQUIRED|PREFERRED&item=<skillId>`), safe `localStorage` fallback (`roleatlas:selectedRoleCode`, `roleatlas.theme`).
-- Strictly MVP-only: do NOT re-introduce prototype-only features without backend API support (experience filter, compare chart, personal checklist/recommendation, CSV export).
+- `src/pages/`:
+  - `DashboardPage.tsx` (`/`, `/roles/:roleCode`), `RoleComparePage.tsx` (`/compare`), `ExperienceGapPage.tsx` (`/experience-gap`), `PersonalGapPage.tsx` (`/personal-gap`), `TrendsPage.tsx` (`/trends`), `CompaniesPage.tsx` (`/companies`).
+- Keep UI features strictly backed by verified backend APIs (no client-fabricated stats, CSV export, or unimplemented filters).
 
 ## 8-Theme Maintenance Checklist
 
-1. **No hardcoded colors**: `src/styles/app.css` and JSX must only use CSS variables from `src/styles/tokens.css`.
+1. **No hardcoded colors**: `src/styles/app.css`, `phase5d.css`, `phase5e.css`, `phase5f.css`, and JSX (including inline SVG charts) must only use CSS variables from `src/styles/tokens.css`.
 2. **Update all 8 theme blocks together**: Any new or renamed token must be added to `:root` AND all 8 `[data-theme="..."]` blocks (`forest-ochre`, `forest-dark`, `lavender-press`, `newsprint`, `night-edition`, `gazette-mono`, `swiss-poster`, `riso-pastel`).
 3. **Preserve `color-scheme`**: Keep `color-scheme: light;` on the 6 light themes and `color-scheme: dark;` on `forest-dark` and `night-edition`.
 4. **Sync pre-render init script**: If theme IDs change, update `index.html`, `src/data/themes.ts`, and `src/styles/tokens.css` together.
