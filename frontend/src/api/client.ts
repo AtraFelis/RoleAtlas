@@ -4,9 +4,11 @@ import type {
   FeaturesResponse,
   HealthResponse,
   RequirementTypeFilter,
+  RoleComparisonResponse,
   RoleDemandResponse,
   RolesResponse,
   SeniorityFilter,
+  SkillAssociationsResponse,
   SkillCatalogResponse,
 } from './types';
 
@@ -141,4 +143,40 @@ export function fetchEvidence(
 
 export function fetchHealth(signal?: AbortSignal): Promise<HealthResponse> {
   return requestJson<HealthResponse>('/api/v1/health', signal);
+}
+
+export function fetchSkillAssociations(
+  roleCode: string,
+  skillId: number,
+  seniority: SeniorityFilter = 'ALL',
+  limit = 5,
+  signal?: AbortSignal,
+): Promise<SkillAssociationsResponse> {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (seniority !== 'ALL') {
+    params.set('seniority', seniority);
+  }
+  return requestJson<SkillAssociationsResponse>(
+    `/api/v1/roles/${encodeURIComponent(roleCode)}/associations/${encodeURIComponent(String(skillId))}?${params.toString()}`,
+    signal,
+  );
+}
+
+export function fetchRoleComparison(
+  roleCodes: string[],
+  requirementType: RequirementTypeFilter = 'ALL',
+  seniority: SeniorityFilter = 'ALL',
+  signal?: AbortSignal,
+): Promise<RoleComparisonResponse> {
+  const params = new URLSearchParams({
+    roleCodes: roleCodes.join(','),
+    requirementType,
+  });
+  if (seniority !== 'ALL') {
+    params.set('seniority', seniority);
+  }
+  return requestJson<RoleComparisonResponse>(
+    `/api/v1/compare/roles?${params.toString()}`,
+    signal,
+  );
 }

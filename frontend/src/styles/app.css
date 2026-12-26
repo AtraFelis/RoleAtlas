@@ -1696,3 +1696,263 @@ dialog.drawer-dialog::backdrop {
     max-width: none;
   }
 }
+
+/* ==========================================================================
+   Phase 5C — Skill Associations Inline Panel & Role Comparison (/compare)
+   (Strict Token-Only CSS — Zero Hardcoded Colors)
+   ========================================================================== */
+
+.assoc-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--r-inner);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+}
+
+.assoc-panel__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.assoc-panel__title {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.assoc-panel__meta {
+  font-size: 0.75rem;
+  color: var(--ink-secondary);
+}
+
+.assoc-panel__note {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--ink-secondary);
+}
+
+.assoc-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.assoc-item {
+  display: inline-flex;
+  align-items: stretch;
+  border-radius: var(--r-control);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface-elevated);
+  overflow: hidden;
+}
+
+.assoc-item__main {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-primary);
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.assoc-item__main:hover {
+  background: var(--paper-hover);
+}
+
+.assoc-item__name {
+  font-weight: 700;
+}
+
+.assoc-item__stat {
+  color: var(--ink-secondary);
+  font-size: 0.75rem;
+}
+
+.assoc-item__jump {
+  border: 0;
+  border-left: 1px solid var(--border-subtle);
+  padding: 6px 9px;
+  background: var(--bg-inset);
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.assoc-item__jump:hover {
+  background: var(--paper-active);
+}
+
+.series-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: var(--r-pill);
+  flex-shrink: 0;
+}
+
+.compare-role-picker {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.compare-role-picker__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.compare-role-picker__hint {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--badge-warning-fg);
+}
+
+.compare-summary-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: var(--gap-section);
+}
+
+.compare-role-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.compare-role-card {
+  padding: 16px;
+  border-radius: var(--r-card);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.compare-role-card__top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.compare-role-card__name {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.compare-role-card__code {
+  margin-left: auto;
+  font-size: 0.75rem;
+  color: var(--ink-muted);
+}
+
+.compare-role-card__count {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--ink-secondary);
+}
+
+.compare-role-card__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.compare-skew-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-radius: var(--r-inner);
+  background: var(--badge-warning-bg);
+  color: var(--badge-warning-fg);
+  border: 1px solid var(--badge-warning-border);
+  font-size: 0.875rem;
+}
+
+.compare-section {
+  margin-top: var(--gap-section);
+}
+
+.compare-subsection + .compare-subsection {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.compare-subsection__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.compare-table__name {
+  font-weight: 700;
+}
+
+.compare-cell {
+  min-width: 148px;
+}
+
+.compare-cell__btn {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  border: 1px solid transparent;
+  border-radius: var(--r-control);
+  padding: 4px 6px;
+  background: transparent;
+  color: var(--ink-primary);
+  cursor: pointer;
+}
+
+.compare-cell__btn:hover {
+  background: var(--paper-hover);
+  border-color: var(--border-subtle);
+}
+
+.compare-cell__stats {
+  font-size: 0.8125rem;
+}
+
+.compare-cell__zero {
+  font-size: 0.8125rem;
+  color: var(--ink-muted);
+}
+
+.compare-bar-svg {
+  width: 100%;
+  height: 6px;
+  display: block;
+}
+
+.compare-bar-svg__track {
+  fill: var(--bar-track);
+}

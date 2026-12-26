@@ -2,22 +2,14 @@ import React from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { DashboardPage } from './pages/DashboardPage';
 import { GatedPlaceholderPage } from './pages/GatedPlaceholderPage';
+import { RoleComparePage } from './pages/RoleComparePage';
 
 export const AppRoutes: React.FC = () => {
   return (
     <Routes>
       <Route path="/" element={<DashboardPage />} />
       <Route path="/roles/:roleCode" element={<DashboardPage />} />
-      <Route
-        path="/compare"
-        element={
-          <GatedPlaceholderPage
-            featureKey="roleComparison"
-            title="직무 간 비교"
-            description="2~3개 IT 직무의 공통·특화 기술 스택과 직무 역량을 나란히 비교합니다."
-          />
-        }
-      />
+      <Route path="/compare" element={<RoleComparePage />} />
       <Route
         path="/experience-gap"
         element={
