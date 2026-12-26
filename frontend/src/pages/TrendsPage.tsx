@@ -140,7 +140,11 @@ export const TrendsPage: React.FC = () => {
   const parsedType = parseRequirementTypeFilterWithStatus(
     searchParams.get('type'),
   );
-  const parsedSkills = parseSkillIdsWithStatus(searchParams.get('skills'));
+  const rawSkillsParam = searchParams.get('skills');
+  const parsedSkills = useMemo(
+    () => parseSkillIdsWithStatus(rawSkillsParam),
+    [rawSkillsParam],
+  );
 
   const validRoleCodes = useMemo(
     () => new Set(rolesData?.roles.map((r) => r.roleCode) ?? []),
@@ -713,14 +717,23 @@ export const TrendsPage: React.FC = () => {
                         {trendsData.series.map((s, seriesIdx) => {
                           const seriesClass = `series-${seriesIdx % 5}`;
                           const buckets = trendsData.buckets;
+                          const pointsByBucket = new Map(
+                            s.points.map((pt) => [pt.bucketKey, pt]),
+                          );
                           return (
                             <g
                               key={s.skillId}
                               data-series-skill={s.canonicalName}
                             >
-                              {s.points.slice(0, -1).map((pt, i) => {
-                                const nextPt = s.points[i + 1];
+                              {buckets.slice(0, -1).map((bucket, i) => {
+                                const nextBucket = buckets[i + 1];
+                                const pt = pointsByBucket.get(bucket.bucketKey);
+                                const nextPt = pointsByBucket.get(
+                                  nextBucket.bucketKey,
+                                );
                                 if (
+                                  !pt ||
+                                  !nextPt ||
                                   pt.percentage === null ||
                                   nextPt.percentage === null
                                 ) {
@@ -731,11 +744,10 @@ export const TrendsPage: React.FC = () => {
                                 const x2 = xCoord(i + 1, buckets.length);
                                 const y2 = yCoord(nextPt.percentage);
                                 const isDashed =
-                                  buckets[i].lowSample ||
-                                  buckets[i + 1].lowSample;
+                                  bucket.lowSample || nextBucket.lowSample;
                                 return (
                                   <path
-                                    key={`${s.skillId}-seg-${pt.bucketKey}`}
+                                    key={`${s.skillId}-seg-${bucket.bucketKey}`}
                                     className={`p5f-series-path ${seriesClass}`}
                                     d={`M ${x1} ${y1} L ${x2} ${y2}`}
                                     strokeDasharray={
@@ -746,9 +758,9 @@ export const TrendsPage: React.FC = () => {
                                 );
                               })}
 
-                              {s.points.map((pt, i) => {
-                                if (pt.percentage === null) return null;
-                                const bucket: TrendBucketDto = buckets[i];
+                              {buckets.map((bucket: TrendBucketDto, i) => {
+                                const pt = pointsByBucket.get(bucket.bucketKey);
+                                if (!pt || pt.percentage === null) return null;
                                 const cx = xCoord(i, buckets.length);
                                 const cy = yCoord(pt.percentage);
                                 const info: HoveredPointInfo = {
@@ -866,7 +878,7 @@ export const TrendsPage: React.FC = () => {
                           </tr>
                         </thead>
                         <tbody>
-                          {trendsData.buckets.map((bucket, bucketIdx) => (
+                          {trendsData.buckets.map((bucket) => (
                             <tr key={bucket.bucketKey}>
                               <td>
                                 <span className="p5f-bucket-cell mono">
@@ -882,7 +894,9 @@ export const TrendsPage: React.FC = () => {
                                 {bucket.totalPostings}건
                               </td>
                               {trendsData.series.map((s) => {
-                                const pt = s.points[bucketIdx];
+                                const pt = s.points.find(
+                                  (point) => point.bucketKey === bucket.bucketKey,
+                                );
                                 if (!pt || pt.percentage === null) {
                                   return (
                                     <td

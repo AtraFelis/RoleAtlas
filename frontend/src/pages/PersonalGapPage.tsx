@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import {
   usePersonalGapAnalysisQuery,
@@ -123,6 +123,15 @@ export const PersonalGapPage: React.FC = () => {
     canonicalName: string;
   } | null>(null);
   const [evidencePage, setEvidencePage] = useState(0);
+  const comboBlurTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (comboBlurTimerRef.current !== null) {
+        window.clearTimeout(comboBlurTimerRef.current);
+      }
+    };
+  }, []);
 
   const comboboxInputId = useId();
   const comboboxListId = useId();
@@ -632,9 +641,18 @@ export const PersonalGapPage: React.FC = () => {
                         aria-controls={comboboxListId}
                         aria-autocomplete="list"
                         aria-activedescendant={activeDescendant}
-                        onFocus={() => setIsComboOpen(true)}
+                        onFocus={() => {
+                          if (comboBlurTimerRef.current !== null) {
+                            window.clearTimeout(comboBlurTimerRef.current);
+                            comboBlurTimerRef.current = null;
+                          }
+                          setIsComboOpen(true);
+                        }}
                         onBlur={() => {
-                          window.setTimeout(() => setIsComboOpen(false), 120);
+                          comboBlurTimerRef.current = window.setTimeout(() => {
+                            comboBlurTimerRef.current = null;
+                            setIsComboOpen(false);
+                          }, 120);
                         }}
                         onChange={(event) => {
                           setSkillQuery(event.target.value);
