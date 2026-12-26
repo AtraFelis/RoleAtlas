@@ -92,6 +92,26 @@
   --error-fg: #8E3314;
   --error-border: #DFA996;
 
+  /* Phase 5 Analytics Charts & Semantic Badges */
+  --chart-entry: #2F5E3A;
+  --chart-experienced: #B84E1A;
+  --chart-connector: #9A9384;
+  --chart-series-1: #2F5E3A;
+  --chart-series-2: #B84E1A;
+  --chart-series-3: #2B507E;
+  --chart-series-4: #7A4B94;
+  --chart-series-5: #785E47;
+
+  --badge-repeat-bg: #E6F0FA;
+  --badge-repeat-fg: #1D4373;
+  --badge-repeat-border: #ADC6E3;
+  --badge-warning-bg: #FBF3E0;
+  --badge-warning-fg: #6E4A0D;
+  --badge-warning-border: #DFC385;
+  --badge-preview-bg: #F1EAF9;
+  --badge-preview-fg: #4F2D7F;
+  --badge-preview-border: #CBB7E6;
+
   /* Typography */
   --font-display: 'Urbanist', 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-sans: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif;
@@ -199,6 +219,25 @@
   --error-bg: #3A221C;
   --error-fg: #F7B099;
   --error-border: #784233;
+
+  --chart-entry: #82C788;
+  --chart-experienced: #EE874E;
+  --chart-connector: #667870;
+  --chart-series-1: #82C788;
+  --chart-series-2: #EE874E;
+  --chart-series-3: #7CB8F0;
+  --chart-series-4: #D4E07D;
+  --chart-series-5: #C9A2F2;
+
+  --badge-repeat-bg: #1B2C3D;
+  --badge-repeat-fg: #9CCBF7;
+  --badge-repeat-border: #3B5F82;
+  --badge-warning-bg: #362B16;
+  --badge-warning-fg: #F3D17A;
+  --badge-warning-border: #705828;
+  --badge-preview-bg: #2C213D;
+  --badge-preview-fg: #D7B8FA;
+  --badge-preview-border: #5E4682;
 }
 
 /* ==========================================================================
@@ -287,6 +326,25 @@
   --error-bg: #FCEEEB;
   --error-fg: #992B19;
   --error-border: #E6B5AB;
+
+  --chart-entry: #5A38EA;
+  --chart-experienced: #C73E26;
+  --chart-connector: #A69CC4;
+  --chart-series-1: #5A38EA;
+  --chart-series-2: #C73E26;
+  --chart-series-3: #146E5A;
+  --chart-series-4: #2457A8;
+  --chart-series-5: #8E4485;
+
+  --badge-repeat-bg: #EAEFFB;
+  --badge-repeat-fg: #1F4485;
+  --badge-repeat-border: #B3C5EB;
+  --badge-warning-bg: #FCF4DF;
+  --badge-warning-fg: #70490C;
+  --badge-warning-border: #E3C67F;
+  --badge-preview-bg: #EEE9FE;
+  --badge-preview-fg: #3E22B8;
+  --badge-preview-border: #C3B3FA;
 }
 
 /* ==========================================================================
@@ -375,6 +433,25 @@
   --error-bg: #F9EAE7;
   --error-fg: #872619;
   --error-border: #DCB0A8;
+
+  --chart-entry: #234E8C;
+  --chart-experienced: #A93B2B;
+  --chart-connector: #9C9484;
+  --chart-series-1: #234E8C;
+  --chart-series-2: #A93B2B;
+  --chart-series-3: #256144;
+  --chart-series-4: #6D4682;
+  --chart-series-5: #7C6A50;
+
+  --badge-repeat-bg: #E5EBF5;
+  --badge-repeat-fg: #1B3B6B;
+  --badge-repeat-border: #AEBDD6;
+  --badge-warning-bg: #F8EFE0;
+  --badge-warning-fg: #6A470E;
+  --badge-warning-border: #D9BF8B;
+  --badge-preview-bg: #EFE9F5;
+  --badge-preview-fg: #4E2F6B;
+  --badge-preview-border: #C9B7DB;
 }
 
 /* ==========================================================================
@@ -463,6 +540,25 @@
   --error-bg: #38211E;
   --error-fg: #F7A894;
   --error-border: #733F35;
+
+  --chart-entry: #7C9BFF;
+  --chart-experienced: #F07E5A;
+  --chart-connector: #666C7E;
+  --chart-series-1: #7C9BFF;
+  --chart-series-2: #F07E5A;
+  --chart-series-3: #6EE0A8;
+  --chart-series-4: #F2B84B;
+  --chart-series-5: #C69BF5;
+
+  --badge-repeat-bg: #1E2842;
+  --badge-repeat-fg: #A3BCFF;
+  --badge-repeat-border: #3E5285;
+  --badge-warning-bg: #362B16;
+  --badge-warning-fg: #F7CC74;
+  --badge-warning-border: #70582A;
+  --badge-preview-bg: #29203A;
+  --badge-preview-fg: #D5B8FA;
+  --badge-preview-border: #56447A;
 }
 
 /* ==========================================================================
@@ -551,6 +647,25 @@
   --error-bg: #FFFFFF;
   --error-fg: #111111;
   --error-border: #111111;
+
+  --chart-entry: #555555;
+  --chart-experienced: #111111;
+  --chart-connector: #9A9A9A;
+  --chart-series-1: #111111;
+  --chart-series-2: #4A4A4A;
+  --chart-series-3: #757575;
+  --chart-series-4: #2E2E2E;
+  --chart-series-5: #616161;
+
+  --badge-repeat-bg: #EFEFEF;
+  --badge-repeat-fg: #111111;
+  --badge-repeat-border: #757575;
+  --badge-warning-bg: #F5F5F5;
+  --badge-warning-fg: #111111;
+  --badge-warning-border: #111111;
+  --badge-preview-bg: #262626;
+  --badge-preview-fg: #FFFFFF;
+  --badge-preview-border: #262626;
 }
 
 /* ==========================================================================
@@ -639,6 +754,25 @@
   --error-bg: #FCEAEA;
   --error-fg: #941113;
   --error-border: #E6A9AA;
+
+  --chart-entry: #1D4ED8;
+  --chart-experienced: #C9181A;
+  --chart-connector: #9A968E;
+  --chart-series-1: #C9181A;
+  --chart-series-2: #1D4ED8;
+  --chart-series-3: #111111;
+  --chart-series-4: #156B45;
+  --chart-series-5: #7A3B8F;
+
+  --badge-repeat-bg: #EBF0FC;
+  --badge-repeat-fg: #173BA3;
+  --badge-repeat-border: #B3C5F2;
+  --badge-warning-bg: #FCF4DF;
+  --badge-warning-fg: #70490C;
+  --badge-warning-border: #E0C27A;
+  --badge-preview-bg: #F3EBF8;
+  --badge-preview-fg: #5B2470;
+  --badge-preview-border: #CFB2DB;
 }
 
 /* ==========================================================================
@@ -727,6 +861,25 @@
   --error-bg: #FCEBF2;
   --error-fg: #9E144D;
   --error-border: #E5ABC3;
+
+  --chart-entry: #0077C2;
+  --chart-experienced: #C92166;
+  --chart-connector: #A39A86;
+  --chart-series-1: #0077C2;
+  --chart-series-2: #C92166;
+  --chart-series-3: #007474;
+  --chart-series-4: #8A4F00;
+  --chart-series-5: #64399E;
+
+  --badge-repeat-bg: #E4F1FA;
+  --badge-repeat-fg: #004F85;
+  --badge-repeat-border: #A0CBE6;
+  --badge-warning-bg: #FBF1DB;
+  --badge-warning-fg: #6E4400;
+  --badge-warning-border: #DFC07A;
+  --badge-preview-bg: #F1EAFB;
+  --badge-preview-fg: #4D2480;
+  --badge-preview-border: #CBB3E8;
 }
 
 @media (max-width: 768px) {
