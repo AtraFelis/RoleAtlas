@@ -16,6 +16,8 @@ import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -354,6 +356,56 @@ class SchemaAndSourceSyncIntegrationTest extends PostgresIntegrationTestBase {
             try (Connection conn = dataSource.getConnection(); Statement stmt = conn.createStatement()) {
                 stmt.execute("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
             }
+        }
+    }
+
+    @Test
+    void flywayV1ToV3MigrationsApplySequentiallyAndCreatePhase5AnalyticsIndexes() throws Exception {
+        try (Connection conn = dataSource.getConnection(); Statement stmt = conn.createStatement()) {
+            List<String> appliedVersions = new ArrayList<>();
+            try (ResultSet rs = stmt.executeQuery("""
+                    SELECT version, success
+                    FROM flyway_schema_history
+                    WHERE version IS NOT NULL
+                    ORDER BY installed_rank
+                    """)) {
+                while (rs.next()) {
+                    assertThat(rs.getBoolean("success")).isTrue();
+                    appliedVersions.add(rs.getString("version"));
+                }
+            }
+            assertThat(appliedVersions).containsExactly("1", "2", "3");
+
+            Map<String, String> indexTables = new HashMap<>();
+            Map<String, String> indexDefs = new HashMap<>();
+            try (ResultSet rs = stmt.executeQuery("""
+                    SELECT indexname, tablename, indexdef
+                    FROM pg_indexes
+                    WHERE schemaname = current_schema()
+                      AND indexname IN (
+                          'idx_job_postings_analytics_seniority',
+                          'idx_job_postings_analytics_company',
+                          'idx_job_requirements_skill_posting'
+                      )
+                    """)) {
+                while (rs.next()) {
+                    String name = rs.getString("indexname");
+                    indexTables.put(name, rs.getString("tablename"));
+                    indexDefs.put(name, rs.getString("indexdef"));
+                }
+            }
+
+            assertThat(indexTables)
+                    .containsEntry("idx_job_postings_analytics_seniority", "job_postings")
+                    .containsEntry("idx_job_postings_analytics_company", "job_postings")
+                    .containsEntry("idx_job_requirements_skill_posting", "job_requirements");
+
+            assertThat(indexDefs.get("idx_job_postings_analytics_seniority"))
+                    .contains("(job_domain, extraction_status, role_category_code, seniority_level, aggregation_base_at)");
+            assertThat(indexDefs.get("idx_job_postings_analytics_company"))
+                    .contains("(job_domain, extraction_status, company_name, role_category_code, aggregation_base_at)");
+            assertThat(indexDefs.get("idx_job_requirements_skill_posting"))
+                    .contains("(skill_id, posting_id, requirement_type)");
         }
     }
 }

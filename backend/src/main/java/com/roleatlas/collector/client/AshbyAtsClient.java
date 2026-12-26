@@ -1,6 +1,7 @@
 package com.roleatlas.collector.client;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.roleatlas.collector.config.CollectorProperties;
 import com.roleatlas.common.AtsType;
 import org.springframework.stereotype.Component;
@@ -48,6 +49,9 @@ public class AshbyAtsClient implements AtsClient {
         for (AshbyJob job : response.jobs()) {
             if (job == null || !isNonBlank(job.id())) {
                 throw new IllegalStateException("Malformed Ashby response for board " + boardToken + ": job entry missing id");
+            }
+            if (Boolean.FALSE.equals(job.isListed())) {
+                continue;
             }
             result.add(toFetchedJob(job));
         }
@@ -139,7 +143,8 @@ public class AshbyAtsClient implements AtsClient {
             String jobUrl,
             String descriptionPlain,
             String descriptionHtml,
-            String publishedAt
+            String publishedAt,
+            @JsonProperty("isListed") Boolean isListed
     ) {
     }
 
