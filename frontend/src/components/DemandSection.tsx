@@ -13,7 +13,10 @@ interface DemandSectionProps {
   totalPostings: number;
   requirementType: RequirementTypeFilter;
   items: DemandItemDto[];
+  maxVisibleItems?: number;
   selectedSkillId: number | null;
+  hasActiveFilters?: boolean;
+  onResetFilters?: () => void;
   onSelectItem: (item: DemandItemDto) => void;
 }
 
@@ -25,11 +28,15 @@ export const DemandSection: React.FC<DemandSectionProps> = ({
   totalPostings,
   requirementType,
   items,
+  maxVisibleItems = 10,
   selectedSkillId,
+  hasActiveFilters = false,
+  onResetFilters,
   onSelectItem,
 }) => {
   const filterLabel = REQUIREMENT_FILTER_LABELS[requirementType];
-  const maxCount = items.reduce(
+  const visibleItems = items.slice(0, maxVisibleItems);
+  const maxCount = visibleItems.reduce(
     (max, item) => Math.max(max, item.postingCount),
     0,
   );
@@ -49,7 +56,9 @@ export const DemandSection: React.FC<DemandSectionProps> = ({
           <p className="section-subtitle">{subtitle}</p>
         </div>
         <span className="section-badge mono">
-          {filterLabel} · {items.length}개 항목
+          {filterLabel} · {items.length > maxVisibleItems
+            ? `Top ${maxVisibleItems} / ${items.length}개`
+            : `${items.length}개 항목`}
         </span>
       </div>
 
@@ -57,11 +66,20 @@ export const DemandSection: React.FC<DemandSectionProps> = ({
         <div className="state-panel is-inline">
           <p className="state-panel__title">아직 집계된 공고가 없습니다</p>
           <p className="state-panel__desc">
-            이 직무는 분석 대상 공고가 0건이므로 비율을 표시하지 않습니다. 다른
-            IT 직무를 선택해 확인해 보세요.
+            이 조건은 분석 대상 공고가 0건이므로 비율을 표시하지 않습니다. 다른
+            IT 직무나 필터 조건을 선택해 확인해 보세요.
           </p>
+          {hasActiveFilters && onResetFilters && (
+            <button
+              type="button"
+              className="action-btn is-secondary"
+              onClick={onResetFilters}
+            >
+              필터 초기화
+            </button>
+          )}
         </div>
-      ) : items.length === 0 ? (
+      ) : visibleItems.length === 0 ? (
         <div className="state-panel is-inline">
           <p className="state-panel__title">
             {filterLabel} 조건에 해당하는 요구 공고 0건
@@ -74,7 +92,7 @@ export const DemandSection: React.FC<DemandSectionProps> = ({
         </div>
       ) : (
         <ol className="demand-list">
-          {items.map((item, index) => {
+          {visibleItems.map((item, index) => {
             const pctText = formatPercentage(item.percentage);
             const barWidth =
               maxCount > 0 ? Math.max(4, (item.postingCount / maxCount) * 100) : 0;
@@ -92,7 +110,7 @@ export const DemandSection: React.FC<DemandSectionProps> = ({
                   onClick={() => onSelectItem(item)}
                   aria-label={`${item.canonicalName} ${item.postingCount}건${
                     pctText ? ` ${pctText}` : ''
-                  } 근거 공고 보기`}
+                  } 상세 보기`}
                 >
                   <span className="demand-rank">{index + 1}</span>
                   <span className="demand-main">

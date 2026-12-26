@@ -4,6 +4,7 @@ import { formatPercentage } from '../utils/format';
 
 interface SampleKpiStripProps {
   totalPostings: number;
+  lowSampleWarning?: boolean;
   sourceScopeLabel: string;
   sampleComposition: SampleCompositionDto;
   topTech: DemandItemDto | null;
@@ -12,6 +13,7 @@ interface SampleKpiStripProps {
 
 export const SampleKpiStrip: React.FC<SampleKpiStripProps> = ({
   totalPostings,
+  lowSampleWarning = false,
   sourceScopeLabel,
   sampleComposition,
   topTech,
@@ -35,6 +37,11 @@ export const SampleKpiStrip: React.FC<SampleKpiStripProps> = ({
         <span className="kpi-card__label">전체 분석 공고 수</span>
         <span className="kpi-card__value tabular">{totalPostings}건</span>
         <p className="kpi-card__sub">{sourceScopeLabel}</p>
+        {lowSampleWarning && totalPostings > 0 && (
+          <span className="status-badge is-warning">
+            소표본 주의 (현재 {totalPostings}건 · 권장 5건 이상)
+          </span>
+        )}
       </div>
 
       <div className="kpi-card">

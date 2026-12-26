@@ -36,11 +36,14 @@ const DEFAULT_PERSONAL_PROFILE: PersonalGapProfile = {
 
 export class LocalStorageUserProfileStore implements UserProfileStore {
   private memoryFallback = new Map<string, string>();
+  private failedWriteKeys = new Set<string>();
 
   private readRaw(key: string): string | null {
+    if (this.failedWriteKeys.has(key)) {
+      return this.memoryFallback.get(key) ?? null;
+    }
     try {
-      const value = window.localStorage.getItem(key);
-      return value;
+      return window.localStorage.getItem(key);
     } catch {
       return this.memoryFallback.get(key) ?? null;
     }
@@ -50,13 +53,16 @@ export class LocalStorageUserProfileStore implements UserProfileStore {
     this.memoryFallback.set(key, value);
     try {
       window.localStorage.setItem(key, value);
+      this.failedWriteKeys.delete(key);
     } catch {
       // Fall back to in-memory store when storage is disabled or full.
+      this.failedWriteKeys.add(key);
     }
   }
 
   private removeRaw(key: string): void {
     this.memoryFallback.delete(key);
+    this.failedWriteKeys.delete(key);
     try {
       window.localStorage.removeItem(key);
     } catch {
