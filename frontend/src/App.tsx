@@ -1,6 +1,7 @@
 import React from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { DashboardPage } from './pages/DashboardPage';
+import { ExperienceGapPage } from './pages/ExperienceGapPage';
 import { GatedPlaceholderPage } from './pages/GatedPlaceholderPage';
 import { RoleComparePage } from './pages/RoleComparePage';
 
@@ -10,16 +11,7 @@ export const AppRoutes: React.FC = () => {
       <Route path="/" element={<DashboardPage />} />
       <Route path="/roles/:roleCode" element={<DashboardPage />} />
       <Route path="/compare" element={<RoleComparePage />} />
-      <Route
-        path="/experience-gap"
-        element={
-          <GatedPlaceholderPage
-            featureKey="experienceGap"
-            title="연차별 역량 격차 비교"
-            description="동일 직무 내 신입·주니어(0~2년)와 경력(3년+) 간 요구 비율 격차를 비교합니다."
-          />
-        }
-      />
+      <Route path="/experience-gap" element={<ExperienceGapPage />} />
       <Route
         path="/personal-gap"
         element={
