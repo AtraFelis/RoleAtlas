@@ -9,6 +9,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -59,7 +60,8 @@ public class ApiExceptionHandler {
             MethodArgumentTypeMismatchException.class,
             MissingServletRequestParameterException.class,
             ConstraintViolationException.class,
-            HandlerMethodValidationException.class
+            HandlerMethodValidationException.class,
+            HttpMessageNotReadableException.class
     })
     public ResponseEntity<ApiErrorResponse> handleInvalidParameter(Exception ex) {
         String message = ex instanceof MethodArgumentTypeMismatchException mismatch
