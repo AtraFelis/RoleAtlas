@@ -1,0 +1,804 @@
+/* ==========================================================================
+   Phase 5E — Personal Skill Gap Analysis (INT-014)
+   Strict 8-theme CSS token-only stylesheet. Zero hardcoded color literals.
+   ========================================================================== */
+
+.pg-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.pg-controls-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.pg-control-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pg-control-label {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--ink-secondary);
+}
+
+.pg-role-select {
+  min-height: 40px;
+  min-width: 220px;
+  padding: 8px 12px;
+  border-radius: var(--r-control);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pg-role-select:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* ==========================================================================
+   Owned Skill Input Panel (Alias Combobox + Quick Checkboxes + Chips)
+   ========================================================================== */
+.pg-input-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.pg-input-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.pg-input-box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border-radius: var(--r-inner);
+  background: var(--bg-paper-inset);
+  border: 1px solid var(--border-subtle);
+}
+
+.pg-input-box__title {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.pg-input-box__hint {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--ink-secondary);
+  line-height: 1.45;
+}
+
+.pg-combobox-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.pg-combobox {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.pg-combobox__input {
+  width: 100%;
+  min-height: 40px;
+  padding: 9px 12px;
+  border-radius: var(--r-control);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  font-family: inherit;
+  font-size: 0.875rem;
+}
+
+.pg-combobox__input:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.pg-combobox__list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 35;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  max-height: 260px;
+  overflow-y: auto;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-inner);
+  box-shadow: 0 8px 24px var(--backdrop);
+}
+
+.pg-combobox__option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--r-control);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.pg-combobox__option.is-highlighted {
+  background: var(--paper-active);
+}
+
+.pg-combobox__option-main {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pg-combobox__option-name {
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.pg-combobox__option-alias {
+  font-size: 0.76rem;
+  color: var(--ink-secondary);
+}
+
+.pg-combobox__option-meta {
+  font-size: 0.74rem;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.pg-combobox__custom-btn {
+  flex: 0 0 auto;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: var(--r-control);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--dur-fast) var(--ease-out);
+}
+
+.pg-combobox__custom-btn:hover:not(:disabled) {
+  background: var(--paper-hover);
+}
+
+.pg-combobox__custom-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.pg-input-feedback {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+/* Quick Checkbox Groups */
+.pg-quick-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.pg-quick-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pg-quick-group__label {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.pg-checkbox-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pg-checkbox-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 11px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.pg-checkbox-pill:hover {
+  background: var(--paper-hover);
+  border-color: var(--border-strong);
+}
+
+.pg-checkbox-pill.is-checked {
+  background: var(--seg-active-bg);
+  color: var(--seg-active-ink);
+  border-color: var(--seg-active-bg);
+}
+
+.pg-checkbox-pill input[type='checkbox'] {
+  accent-color: var(--accent);
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  cursor: pointer;
+}
+
+.pg-checkbox-pill__pct {
+  font-size: 0.74rem;
+  opacity: 0.82;
+}
+
+/* Owned & Custom Skill Chips */
+.pg-chips-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.pg-chips-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.pg-chips-header__title {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.pg-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pg-skill-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px 5px 12px;
+  border-radius: var(--r-pill);
+  background: var(--status-open-bg);
+  color: var(--status-open-fg);
+  border: 1px solid var(--status-open-border);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.pg-skill-chip.is-custom {
+  background: var(--badge-warning-bg);
+  color: var(--badge-warning-fg);
+  border-color: var(--badge-warning-border);
+}
+
+.pg-skill-chip__remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+}
+
+.pg-skill-chip__remove:hover {
+  background: var(--paper-active);
+}
+
+.pg-custom-tags-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--r-inner);
+  background: var(--badge-warning-bg);
+  border: 1px solid var(--badge-warning-border);
+  color: var(--badge-warning-fg);
+}
+
+.pg-custom-tags-box__notice {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+/* ==========================================================================
+   Top 3 Learning Recommendations (Editorial Cards: Facts vs Guidance)
+   ========================================================================== */
+.pg-rec-section {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.pg-rec-disclaimer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: var(--ink-secondary);
+}
+
+.pg-rec-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pg-rec-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 22px;
+  border-radius: var(--r-inner);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+
+.pg-rec-card:hover {
+  border-color: var(--accent);
+}
+
+.pg-rec-card__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.pg-rec-card__identity {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: 0;
+}
+
+.pg-rec-rank {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  height: 36px;
+  border-radius: var(--r-control);
+  background: var(--accent);
+  color: var(--ink-on-accent);
+  font-size: 0.875rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.pg-rec-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pg-rec-title-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.pg-rec-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--ink-primary);
+  letter-spacing: -0.01em;
+}
+
+.pg-stage-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: var(--r-pill);
+  font-size: 0.75rem;
+  font-weight: 700;
+  border: 1px solid var(--border-subtle);
+}
+
+.pg-stage-pill.is-stage-1 {
+  background: var(--req-required-bg);
+  color: var(--req-required-fg);
+  border-color: var(--req-required-border);
+}
+
+.pg-stage-pill.is-stage-2 {
+  background: var(--badge-repeat-bg);
+  color: var(--badge-repeat-fg);
+  border-color: var(--badge-repeat-border);
+}
+
+.pg-stage-pill.is-stage-3 {
+  background: var(--req-preferred-bg);
+  color: var(--req-preferred-fg);
+  border-color: var(--req-preferred-border);
+}
+
+.pg-rec-fact-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  padding: 8px 12px;
+  border-radius: var(--r-control);
+  background: var(--bg-paper-inset);
+  border: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.pg-rec-fact-box__main {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.pg-rec-fact-box__sub {
+  font-size: 0.75rem;
+  color: var(--ink-secondary);
+}
+
+/* Visually separated Guidance / Action Tip block */
+.pg-rec-tip-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: var(--r-control);
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  border-left: 3px solid var(--accent-secondary);
+}
+
+.pg-rec-tip-box__label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+  letter-spacing: 0.02em;
+}
+
+.pg-rec-tip-box__text {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--ink-primary);
+  line-height: 1.55;
+}
+
+.pg-rec-card__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.pg-co-skills {
+  font-size: 0.8125rem;
+  color: var(--ink-secondary);
+}
+
+.pg-co-skills strong {
+  color: var(--ink-primary);
+  font-weight: 700;
+}
+
+.pg-evidence-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 14px;
+  border-radius: var(--r-control);
+  border: 1px solid var(--accent);
+  background: var(--bg-surface);
+  color: var(--accent);
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.pg-evidence-btn:hover {
+  background: var(--accent);
+  color: var(--ink-on-accent);
+}
+
+/* ==========================================================================
+   Matched / Missing Gap Split Lists
+   ========================================================================== */
+.pg-gap-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap-section);
+}
+
+.pg-gap-subsection {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pg-gap-subsection + .pg-gap-subsection {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.pg-gap-subsection__title {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--ink-secondary);
+}
+
+.pg-gap-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pg-gap-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--r-control);
+  background: var(--bg-paper-inset);
+  border: 1px solid var(--border-subtle);
+}
+
+.pg-gap-item.is-matched {
+  background: var(--bg-surface-elevated);
+  border-color: var(--status-open-border);
+}
+
+.pg-gap-item__main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.pg-gap-item__name {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.pg-gap-item__stats {
+  font-size: 0.78rem;
+  color: var(--ink-secondary);
+}
+
+.pg-gap-item__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.pg-mini-btn {
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: var(--r-control);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pg-mini-btn:hover {
+  background: var(--paper-hover);
+}
+
+.pg-empty-inline {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--r-control);
+  background: var(--bg-paper-inset);
+  border: 1px dashed var(--border-subtle);
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+}
+
+/* ==========================================================================
+   Cross-Role Match Table (All 10 IT Roles)
+   ========================================================================== */
+.pg-cross-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.pg-cross-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.pg-cross-table th,
+.pg-cross-table td {
+  padding: 11px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.pg-cross-table th {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--ink-secondary);
+}
+
+.pg-cross-table th.is-num,
+.pg-cross-table td.is-num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.pg-cross-row.is-current {
+  background: var(--paper-hover);
+}
+
+.pg-cross-role-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  background: transparent;
+  padding: 2px 0;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+  cursor: pointer;
+  text-align: left;
+}
+
+.pg-cross-role-btn:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.pg-current-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: var(--r-pill);
+  background: var(--seg-active-bg);
+  color: var(--seg-active-ink);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.pg-match-bar-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 160px;
+}
+
+.pg-match-track {
+  flex: 1 1 auto;
+  height: 8px;
+  border-radius: var(--r-pill);
+  background: var(--chart-track);
+  overflow: hidden;
+}
+
+.pg-match-fill {
+  height: 100%;
+  border-radius: var(--r-pill);
+  background: var(--chart-bar-primary);
+  transition: width var(--dur-med) var(--ease-out);
+}
+
+.pg-match-value {
+  min-width: 52px;
+  text-align: right;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+@media (max-width: 900px) {
+  .pg-input-grid,
+  .pg-gap-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .pg-combobox-row {
+    flex-direction: column;
+  }
+
+  .pg-rec-card__top {
+    flex-direction: column;
+  }
+
+  .pg-rec-fact-box {
+    align-items: flex-start;
+    width: 100%;
+  }
+}
