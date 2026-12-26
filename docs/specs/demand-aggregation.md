@@ -35,5 +35,5 @@
 ## 범위 밖과 미결 사항
 
 - **미결**: 최소 공고 수 미만 직무의 표시 방식, 직무 역량 항목 분류 체계. *(6개월 집계 기준일 `COALESCE(published_at, first_seen_at)`는 2026-12-16 확정, 동률 정렬 `postingCount DESC, requiredCount DESC, canonicalName ASC`는 Phase 3 조회 API 기본값으로 구현됨)*
-- **보류 제안**: 기간·경력·지역 등 필터링([INT-009](../intents/draft/009-job-filters.md)), 기술 수요 추이([INT-011](../intents/draft/011-demand-trends.md)), 기술 연관 분석, 직무 간 비교는 MVP에서 제외한다.
+- **보류 제안**: 기간·경력·지역 등 필터링([INT-009](../intents/accepted/009-job-filters.md)), 기술 수요 추이([INT-011](../intents/accepted/011-demand-trends.md)), 기술 연관 분석, 직무 간 비교는 MVP에서 제외한다.
 - **제외 항목**: 필수·우대 요구 수준의 세분화(숙련도 등)와 공고에 없는 요건의 추론.

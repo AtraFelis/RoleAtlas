@@ -145,13 +145,16 @@ test('필수 스킬 세 경로와 추가 스킬 및 references 상대 링크를 
   assert.equal(ok.skills, 4);
 });
 
-test('동결 문서의 제거된 구버전 링크 1건만 예외 허용하고 다른 깨진 링크는 실패한다', () => {
+test('동결 문서의 등록된 구버전·이동 링크만 예외 허용하고 다른 깨진 링크는 실패한다', () => {
   const docs = fixture();
-  docs.set('intent.md', '[훅](scripts/run-hook.mjs)');
+  docs.set('intent.md', '[훅](scripts/run-hook.mjs)\n[필터](docs/intents/draft/009-job-filters.md)');
+  docs.set('docs/decisions/0001-job-posting-sources.md', '[필터](../intents/draft/009-job-filters.md)');
   assert.deepEqual(check(docs).errors, []);
 
   docs.set('intent.md', '[훅](scripts/run-hook.mjs)\n[없음](scripts/missing.mjs)');
+  docs.set('docs/decisions/0001-job-posting-sources.md', '[없음](../intents/draft/999-missing.md)');
   const { errors } = check(docs);
-  assert.equal(errors.length, 1);
+  assert.equal(errors.length, 2);
   assert.match(errors[0], /intent\.md:2 끊어진 링크 → scripts\/missing\.mjs/);
+  assert.match(errors[1], /0001-job-posting-sources\.md:1 끊어진 링크 → \.\.\/intents\/draft\/999-missing\.md/);
 });

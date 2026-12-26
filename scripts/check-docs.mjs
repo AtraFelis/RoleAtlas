@@ -15,9 +15,17 @@ const required = [
   'docs/DESIGN.md', 'docs/SECURITY.md', 'docs/GLOSSARY.md',
   ...skills,
 ];
-// Frozen historical link targets removed during 2026-12-22 harness simplification.
+// Frozen historical link targets removed or moved after freezing.
 const frozenLegacyLinks = new Set([
   'intent.md->scripts/run-hook.mjs',
+  'intent.md->docs/intents/draft/009-job-filters.md',
+  'intent.md->docs/intents/draft/011-demand-trends.md',
+  'intent.md->docs/intents/draft/012-skill-associations.md',
+  'intent.md->docs/intents/draft/013-role-comparison.md',
+  'intent.md->docs/intents/draft/014-personal-skill-gap.md',
+  'intent.md->docs/intents/draft/015-company-analysis.md',
+  'docs/decisions/0001-job-posting-sources.md->docs/intents/draft/009-job-filters.md',
+  'docs/decisions/0002-free-tier-tech-stack.md->docs/intents/draft/014-personal-skill-gap.md',
 ]);
 
 // Only authored Markdown is in scope. Never descend into linked folders.
