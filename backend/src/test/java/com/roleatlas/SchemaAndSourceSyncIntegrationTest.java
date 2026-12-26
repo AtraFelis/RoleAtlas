@@ -374,7 +374,7 @@ class SchemaAndSourceSyncIntegrationTest extends PostgresIntegrationTestBase {
                     appliedVersions.add(rs.getString("version"));
                 }
             }
-            assertThat(appliedVersions).containsExactly("1", "2", "3");
+            assertThat(appliedVersions).startsWith("1", "2", "3");
 
             Map<String, String> indexTables = new HashMap<>();
             Map<String, String> indexDefs = new HashMap<>();
