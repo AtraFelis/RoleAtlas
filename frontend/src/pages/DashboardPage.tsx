@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import {
   useEvidenceQuery,
@@ -7,6 +7,7 @@ import {
   useSkillCatalogQuery,
 } from '../api/queries';
 import type {
+  AssociatedSkillDto,
   DemandItemDto,
   RequirementTypeFilter,
   SeniorityFilter,
@@ -18,6 +19,7 @@ import { Icon } from '../components/Icons';
 import { KeywordDetailTable } from '../components/KeywordDetailTable';
 import { RoleHeroBar } from '../components/RoleHeroBar';
 import { SampleKpiStrip } from '../components/SampleKpiStrip';
+import { SkillAssociationsPanel } from '../components/SkillAssociationsPanel';
 import {
   parseRequirementTypeFilterWithStatus,
   parseSeniorityFilterWithStatus,
@@ -34,6 +36,10 @@ export const DashboardPage: React.FC = () => {
   const [evidencePage, setEvidencePage] = useState(0);
   const [expandedSkillId, setExpandedSkillId] = useState<number | null>(null);
   const [tableSearchQuery, setTableSearchQuery] = useState('');
+  const [coEvidenceContext, setCoEvidenceContext] = useState<{
+    skillId: number;
+    canonicalName: string;
+  } | null>(null);
   const [recentRoleCodes, setRecentRoleCodes] = useState<string[]>(() =>
     userProfileStore.getRecentRoleCodes(),
   );
@@ -41,6 +47,15 @@ export const DashboardPage: React.FC = () => {
   const [copyStatusMessage, setCopyStatusMessage] = useState<string | null>(
     null,
   );
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   const parsedType = parseRequirementTypeFilterWithStatus(
     searchParams.get('type'),
@@ -49,12 +64,18 @@ export const DashboardPage: React.FC = () => {
     searchParams.get('seniority'),
   );
   const parsedItem = parseSkillIdParamWithStatus(searchParams.get('item'));
+  const parsedCoItem = parseSkillIdParamWithStatus(searchParams.get('coItem'));
 
   const requirementType: RequirementTypeFilter = parsedType.value;
   const seniority: SeniorityFilter = parsedSeniority.value;
   const selectedSkillId: number | null = parsedItem.value;
+  const selectedCoSkillId: number | null =
+    selectedSkillId !== null ? parsedCoItem.value : null;
   const hasInvalidQuery =
-    parsedType.wasInvalid || parsedSeniority.wasInvalid || parsedItem.wasInvalid;
+    parsedType.wasInvalid ||
+    parsedSeniority.wasInvalid ||
+    parsedItem.wasInvalid ||
+    parsedCoItem.wasInvalid;
 
   // Recover invalid query params safely without crashing, and normalize the URL via replaceState.
   useEffect(() => {
@@ -73,12 +94,17 @@ export const DashboardPage: React.FC = () => {
       nextParams.delete('item');
       recoveredFields.push('근거 항목');
     }
+    if (parsedCoItem.wasInvalid) {
+      nextParams.delete('coItem');
+      recoveredFields.push('연관 항목');
+    }
     setRecoveryNotice(
       `유효하지 않은 URL 조건(${recoveredFields.join(', ')})을 기본값으로 복구했습니다.`,
     );
     setSearchParams(nextParams, { replace: true });
   }, [
     hasInvalidQuery,
+    parsedCoItem.wasInvalid,
     parsedItem.wasInvalid,
     parsedSeniority.wasInvalid,
     parsedType.wasInvalid,
@@ -133,15 +159,22 @@ export const DashboardPage: React.FC = () => {
   const evidenceQuery = useEvidenceQuery({
     roleCode: resolvedRoleCode,
     skillId: selectedSkillId,
-    requirementType,
+    requirementType: selectedCoSkillId !== null ? 'ALL' : requirementType,
     seniority,
+    coSkillId: selectedCoSkillId,
     page: evidencePage,
     size: 20,
   });
 
   useEffect(() => {
     setEvidencePage(0);
-  }, [resolvedRoleCode, selectedSkillId, requirementType, seniority]);
+  }, [
+    resolvedRoleCode,
+    selectedSkillId,
+    selectedCoSkillId,
+    requirementType,
+    seniority,
+  ]);
 
   useEffect(() => {
     if (demandData) {
@@ -159,6 +192,26 @@ export const DashboardPage: React.FC = () => {
     return match?.canonicalName ?? null;
   }, [demandData, selectedSkillId]);
 
+  const selectedCoSkillName = useMemo(() => {
+    if (selectedCoSkillId === null) return null;
+    if (coEvidenceContext?.skillId === selectedCoSkillId) {
+      return coEvidenceContext.canonicalName;
+    }
+    const fromCatalog = catalogQuery.data?.skills.find(
+      (s) => s.skillId === selectedCoSkillId,
+    );
+    if (fromCatalog) return fromCatalog.canonicalName;
+    const fromDemand =
+      demandData?.techStacks.find((i) => i.skillId === selectedCoSkillId) ??
+      demandData?.competencies.find((i) => i.skillId === selectedCoSkillId);
+    return fromDemand?.canonicalName ?? null;
+  }, [
+    catalogQuery.data,
+    coEvidenceContext,
+    demandData,
+    selectedCoSkillId,
+  ]);
+
   const hasActiveFilters = requirementType !== 'ALL' || seniority !== 'ALL';
 
   const handleSelectRole = useCallback(
@@ -167,6 +220,7 @@ export const DashboardPage: React.FC = () => {
       setRecentRoleCodes(userProfileStore.recordRecentRoleCode(nextRoleCode));
       setExpandedSkillId(null);
       setTableSearchQuery('');
+      setCoEvidenceContext(null);
       setRecoveryNotice(null);
       const nextParams = new URLSearchParams();
       if (requirementType !== 'ALL') {
@@ -228,6 +282,9 @@ export const DashboardPage: React.FC = () => {
     if (requirementType !== 'ALL') params.set('type', requirementType);
     if (seniority !== 'ALL') params.set('seniority', seniority);
     if (selectedSkillId !== null) params.set('item', String(selectedSkillId));
+    if (selectedCoSkillId !== null) {
+      params.set('coItem', String(selectedCoSkillId));
+    }
     const query = params.toString();
     const path = `/roles/${encodeURIComponent(resolvedRoleCode)}${query ? `?${query}` : ''}`;
     const fullUrl =
@@ -245,8 +302,20 @@ export const DashboardPage: React.FC = () => {
     } catch {
       setCopyStatusMessage(`공유 URL: ${path}`);
     }
-    window.setTimeout(() => setCopyStatusMessage(null), 3000);
-  }, [requirementType, resolvedRoleCode, selectedSkillId, seniority]);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      copyTimerRef.current = null;
+      setCopyStatusMessage(null);
+    }, 3000);
+  }, [
+    requirementType,
+    resolvedRoleCode,
+    selectedCoSkillId,
+    selectedSkillId,
+    seniority,
+  ]);
 
   const handleChartSelectItem = useCallback((item: DemandItemDto) => {
     setTableSearchQuery('');
@@ -257,10 +326,36 @@ export const DashboardPage: React.FC = () => {
     setExpandedSkillId((prev) => (prev === skillId ? null : skillId));
   }, []);
 
+  const handleJumpToSkillRow = useCallback((skillId: number) => {
+    setTableSearchQuery('');
+    setExpandedSkillId(skillId);
+  }, []);
+
   const handleOpenEvidence = useCallback(
     (item: DemandItemDto) => {
       const nextParams = new URLSearchParams(searchParams);
       nextParams.set('item', String(item.skillId));
+      nextParams.delete('coItem');
+      setCoEvidenceContext(null);
+      setEvidencePage(0);
+      setSearchParams(nextParams);
+    },
+    [searchParams, setSearchParams],
+  );
+
+  const handleOpenCoEvidence = useCallback(
+    (
+      baseSkillId: number,
+      _baseSkillName: string,
+      associated: AssociatedSkillDto,
+    ) => {
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.set('item', String(baseSkillId));
+      nextParams.set('coItem', String(associated.skillId));
+      setCoEvidenceContext({
+        skillId: associated.skillId,
+        canonicalName: associated.canonicalName,
+      });
       setEvidencePage(0);
       setSearchParams(nextParams);
     },
@@ -269,8 +364,10 @@ export const DashboardPage: React.FC = () => {
 
   const handleCloseEvidence = useCallback(() => {
     const nextParams = new URLSearchParams(searchParams);
-    if (!nextParams.has('item')) return;
+    if (!nextParams.has('item') && !nextParams.has('coItem')) return;
     nextParams.delete('item');
+    nextParams.delete('coItem');
+    setCoEvidenceContext(null);
     setSearchParams(nextParams, { replace: true });
   }, [searchParams, setSearchParams]);
 
@@ -462,14 +559,31 @@ export const DashboardPage: React.FC = () => {
             onSearchQueryChange={setTableSearchQuery}
             onToggleExpand={handleToggleTableRow}
             onOpenEvidence={handleOpenEvidence}
+            renderExpandedExtra={(row) => (
+              <SkillAssociationsPanel
+                roleCode={demandData.roleCode}
+                skillId={row.skillId}
+                canonicalName={row.canonicalName}
+                seniority={seniority}
+                onOpenCoEvidence={handleOpenCoEvidence}
+                onJumpToSkillRow={handleJumpToSkillRow}
+              />
+            )}
           />
         </>
       ) : null}
 
       <EvidenceDrawer
         isOpen={selectedSkillId !== null && Boolean(resolvedRoleCode)}
-        requirementType={requirementType}
-        selectedItemName={selectedItemName}
+        requirementType={selectedCoSkillId !== null ? 'ALL' : requirementType}
+        selectedItemName={
+          selectedCoSkillName && selectedItemName
+            ? `${selectedItemName} + ${selectedCoSkillName}`
+            : selectedItemName
+        }
+        contextSubtitle={
+          selectedCoSkillName ? `${selectedCoSkillName} 동시 요구 공고` : null
+        }
         data={evidenceQuery.data}
         isLoading={evidenceQuery.isLoading}
         isFetching={evidenceQuery.isFetching}

@@ -1,4 +1,4 @@
-import React, { useId, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { RoleSummaryItemDto } from '../api/types';
 import { ROLE_SEARCH_ALIASES } from '../utils/format';
 
@@ -18,8 +18,17 @@ export const RoleSearchCombobox: React.FC<RoleSearchComboboxProps> = ({
   const [query, setQuery] = useState('');
   const [isOpen, setIsOpen] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState(0);
+  const blurTimerRef = useRef<number | null>(null);
   const listboxId = useId();
   const inputId = useId();
+
+  useEffect(() => {
+    return () => {
+      if (blurTimerRef.current !== null) {
+        window.clearTimeout(blurTimerRef.current);
+      }
+    };
+  }, []);
 
   const filteredRoles = useMemo(() => {
     const trimmed = query.trim().toLowerCase();
@@ -106,9 +115,18 @@ export const RoleSearchCombobox: React.FC<RoleSearchComboboxProps> = ({
         aria-controls={listboxId}
         aria-autocomplete="list"
         aria-activedescendant={activeDescendant}
-        onFocus={() => setIsOpen(true)}
+        onFocus={() => {
+          if (blurTimerRef.current !== null) {
+            window.clearTimeout(blurTimerRef.current);
+            blurTimerRef.current = null;
+          }
+          setIsOpen(true);
+        }}
         onBlur={() => {
-          window.setTimeout(() => setIsOpen(false), 120);
+          blurTimerRef.current = window.setTimeout(() => {
+            blurTimerRef.current = null;
+            setIsOpen(false);
+          }, 120);
         }}
         onChange={(event) => {
           setQuery(event.target.value);
@@ -126,7 +144,7 @@ export const RoleSearchCombobox: React.FC<RoleSearchComboboxProps> = ({
           className="role-combobox__list"
         >
           {filteredRoles.length === 0 ? (
-            <li className="role-combobox__empty" role="option" aria-selected={false}>
+            <li className="role-combobox__empty" role="presentation">
               일치하는 직군이 없습니다
             </li>
           ) : (

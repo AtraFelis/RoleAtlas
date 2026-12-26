@@ -3,17 +3,21 @@ import {
   ApiClientError,
   fetchEvidence,
   fetchFeatures,
+  fetchRoleComparison,
   fetchRoleDemand,
   fetchRoles,
+  fetchSkillAssociations,
   fetchSkillCatalog,
 } from './client';
 import type {
   EvidenceResponse,
   FeaturesResponse,
   RequirementTypeFilter,
+  RoleComparisonResponse,
   RoleDemandResponse,
   RolesResponse,
   SeniorityFilter,
+  SkillAssociationsResponse,
   SkillCatalogResponse,
 } from './types';
 
@@ -139,6 +143,44 @@ export function useEvidenceQuery({
         prevKey[7] === periodBucket;
       return sameScope ? previousData : undefined;
     },
+    retry: shouldRetryQuery,
+  });
+}
+
+export function useSkillAssociationsQuery(
+  roleCode: string | null,
+  skillId: number | null,
+  seniority: SeniorityFilter = 'ALL',
+  limit = 5,
+) {
+  return useQuery<SkillAssociationsResponse, Error>({
+    queryKey: ['skillAssociations', roleCode, skillId, seniority, limit],
+    queryFn: ({ signal }) =>
+      fetchSkillAssociations(
+        roleCode as string,
+        skillId as number,
+        seniority,
+        limit,
+        signal,
+      ),
+    enabled: Boolean(roleCode) && skillId !== null,
+    staleTime: FIVE_MINUTES_MS,
+    retry: shouldRetryQuery,
+  });
+}
+
+export function useRoleComparisonQuery(
+  roleCodes: string[],
+  requirementType: RequirementTypeFilter = 'ALL',
+  seniority: SeniorityFilter = 'ALL',
+) {
+  const key = roleCodes.join(',');
+  return useQuery<RoleComparisonResponse, Error>({
+    queryKey: ['roleComparison', key, requirementType, seniority],
+    queryFn: ({ signal }) =>
+      fetchRoleComparison(roleCodes, requirementType, seniority, signal),
+    enabled: roleCodes.length >= 2 && roleCodes.length <= 3,
+    staleTime: FIVE_MINUTES_MS,
     retry: shouldRetryQuery,
   });
 }

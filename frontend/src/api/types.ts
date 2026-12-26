@@ -134,3 +134,62 @@ export interface ApiErrorResponse {
   status: number;
   timestamp: string;
 }
+
+export interface AssociatedSkillDto {
+  skillId: number;
+  canonicalName: string;
+  itemType: SkillItemType;
+  coOccurrenceCount: number;
+  coOccurrencePct: number;
+}
+
+export interface SkillAssociationsResponse {
+  roleCode: string;
+  roleName: string;
+  appliedSeniority: SeniorityFilter;
+  roleTotalPostings: number;
+  baseSkill: {
+    skillId: number;
+    canonicalName: string;
+    itemType: SkillItemType;
+  };
+  basePostingCount: number;
+  minBasePostings: number;
+  sufficientSample: boolean;
+  associatedItems: AssociatedSkillDto[];
+}
+
+export interface ComparedRoleHeaderDto {
+  roleCode: string;
+  roleName: string;
+  totalPostings: number;
+  excludedUnspecifiedCount: number;
+  lowSampleWarning: boolean;
+}
+
+export interface RoleMetricDto {
+  roleCode: string;
+  postingCount: number;
+  percentage: number | null;
+  requiredCount: number;
+  preferredCount: number;
+}
+
+export interface ComparedSkillItemDto {
+  skillId: number;
+  canonicalName: string;
+  itemType: SkillItemType;
+  presentRoleCount: number;
+  roleMetrics: RoleMetricDto[];
+}
+
+export interface RoleComparisonResponse {
+  requirementType: RequirementTypeFilter;
+  appliedSeniority: SeniorityFilter;
+  roles: ComparedRoleHeaderDto[];
+  sampleSkewWarning: boolean;
+  commonTechStacks: ComparedSkillItemDto[];
+  distinctTechStacks: ComparedSkillItemDto[];
+  commonCompetencies: ComparedSkillItemDto[];
+  distinctCompetencies: ComparedSkillItemDto[];
+}

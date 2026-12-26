@@ -14,6 +14,7 @@ interface EvidenceDrawerProps {
   isOpen: boolean;
   requirementType: RequirementTypeFilter;
   selectedItemName: string | null;
+  contextSubtitle?: string | null;
   data: EvidenceResponse | undefined;
   isLoading: boolean;
   isFetching: boolean;
@@ -32,6 +33,7 @@ export const EvidenceDrawer: React.FC<EvidenceDrawerProps> = ({
   isOpen,
   requirementType,
   selectedItemName,
+  contextSubtitle = null,
   data,
   isLoading,
   isFetching,
@@ -64,6 +66,7 @@ export const EvidenceDrawer: React.FC<EvidenceDrawerProps> = ({
         <div className="drawer-header__copy">
           <span className="drawer-header__kicker mono">
             통계 근거 조회 · {filterLabel}
+            {contextSubtitle ? ` · ${contextSubtitle}` : ''}
           </span>
           <h2 id={titleId} className="drawer-title">
             {headingText}
