@@ -33,7 +33,7 @@
 1. SPA 진입 시 `AppShell`이 `GET /api/v1/features`와 `GET /api/v1/roles`를 병렬 호출한다.
 2. `FeatureAvailabilityService`가 DB에서 `trends`·`companies`·`experienceGap`·`roleComparison`·`personalGap`의 전역 기준 충족 여부를 계산해 `enabled`, `currentCount`, `requiredCount`, `reasonCode`를 반환한다.
 3. 전역 미달 기능은 상단 내비게이션에서 자동 숨김 처리된다. 사용자가 URL로 직접 진입하면 `데이터 축적 중 (현재 N / 공개 기준 M)` 안내 카드를 표시하고, `?preview=all` 또는 `VITE_ENABLE_PREVIEW_FEATURES=true`이면 `미리보기` 배지와 함께 화면을 연다.
-4. 사용자가 대시보드에서 `seniority=ENTRY_INTERN`을 선택하면 URL이 `/roles/BACKEND?seniority=ENTRY_INTERN`으로 동기화되고(`localStorage`에는 직무만 저장), `GET /api/v1/roles/BACKEND/demand?requirementType=ALL&seniority=ENTRY_INTERN` 응답의 `excludedUnspecifiedCount`와 `lowSampleWarning`(`1~4`건)을 표본 스트립에 표시한다.
+4. 사용자가 대시보드에서 `seniority=ENTRY_INTERN`을 선택하면 URL이 `/roles/BACKEND?seniority=ENTRY_INTERN`으로 동기화되고(`localStorage`에는 직무 상태—마지막 선택 직무·최근 본 직무 최대 4개—만 저장하며 필터 조건은 저장하지 않음), `GET /api/v1/roles/BACKEND/demand?requirementType=ALL&seniority=ENTRY_INTERN` 응답의 `excludedUnspecifiedCount`와 `lowSampleWarning`(`1~4`건)을 표본 스트립에 표시한다.
 5. 사용자가 상단 `기술 스택 Top 10`에서 `Java` 막대를 클릭하면 하단 통합 키워드 상세 표의 `Java` 행으로 스크롤·펼침되고, `GET /api/v1/roles/BACKEND/associations/{javaSkillId}?seniority=ENTRY_INTERN&limit=5`를 지연 로드해 `함께 자주 요구되는 기술 Top 5`를 보여 준다.
 6. 사용자가 연관 항목 `Spring Boot · 15건(75%)`을 클릭하면 `GET /api/v1/roles/BACKEND/items/{javaSkillId}/evidence?requirementType=ALL&seniority=ENTRY_INTERN&coSkillId={springBootId}`로 두 기술을 동시에 요구한 15건의 근거 드로어를 1:1로 연다.
 
