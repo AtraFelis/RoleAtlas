@@ -2,9 +2,11 @@ package com.roleatlas.api.service;
 
 import com.roleatlas.aggregation.config.AggregationProperties;
 import com.roleatlas.api.config.ApiProperties;
+import com.roleatlas.api.config.FeatureGateProperties;
 import com.roleatlas.api.dto.EvidencePostingDto;
 import com.roleatlas.api.dto.EvidenceResponse;
 import com.roleatlas.api.dto.RequirementTypeFilter;
+import com.roleatlas.api.dto.SeniorityFilter;
 import com.roleatlas.api.dto.SourceLinkDto;
 import com.roleatlas.api.exception.InvalidRequestException;
 import com.roleatlas.api.exception.ResourceNotFoundException;
@@ -23,7 +25,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.sql.Types;
 import java.time.Instant;
 import java.time.OffsetDateTime;
-import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -36,26 +37,30 @@ import java.util.Set;
 @Transactional(readOnly = true)
 public class EvidenceQueryService {
 
-    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
-
     private final RoleSummarySnapshotRepository summaryRepository;
     private final SkillRepository skillRepository;
     private final JdbcClient jdbcClient;
     private final ApiProperties apiProperties;
     private final AggregationProperties aggregationProperties;
+    private final FeatureGateProperties featureGateProperties;
+    private final AnalyticsWindowSupport windowSupport;
 
     public EvidenceQueryService(
             RoleSummarySnapshotRepository summaryRepository,
             SkillRepository skillRepository,
             JdbcClient jdbcClient,
             ApiProperties apiProperties,
-            AggregationProperties aggregationProperties
+            AggregationProperties aggregationProperties,
+            FeatureGateProperties featureGateProperties,
+            AnalyticsWindowSupport windowSupport
     ) {
         this.summaryRepository = summaryRepository;
         this.skillRepository = skillRepository;
         this.jdbcClient = jdbcClient;
         this.apiProperties = apiProperties;
         this.aggregationProperties = aggregationProperties;
+        this.featureGateProperties = featureGateProperties;
+        this.windowSupport = windowSupport;
     }
 
     public EvidenceResponse getEvidence(
@@ -65,7 +70,29 @@ public class EvidenceQueryService {
             int page,
             int size
     ) {
-        RoleCategoryCode role = RoleDashboardQueryService.parseRoleCode(rawRoleCode);
+        return getEvidence(rawRoleCode, skillId, requirementType, SeniorityFilter.ALL, null, null, null, page, size);
+    }
+
+    public EvidenceResponse getEvidence(
+            String rawRoleCode,
+            long skillId,
+            RequirementTypeFilter requirementType,
+            SeniorityFilter seniority,
+            Long coSkillId,
+            String rawCompanyName,
+            String rawPeriodBucket,
+            int page,
+            int size
+    ) {
+        SeniorityFilter effectiveSeniority = seniority != null ? seniority : SeniorityFilter.ALL;
+        String companyName = normalizeOptional(rawCompanyName);
+        String periodBucket = normalizeOptional(rawPeriodBucket);
+
+        boolean isAllRolesForCompany = companyName != null
+                && rawRoleCode != null
+                && "ALL".equalsIgnoreCase(rawRoleCode.trim());
+        RoleCategoryCode role = isAllRolesForCompany ? null : RoleDashboardQueryService.parseRoleCode(rawRoleCode);
+        String responseRoleCode = role != null ? role.name() : "ALL";
 
         if (page < 0) {
             throw new InvalidRequestException("page must be greater than or equal to 0.");
@@ -79,30 +106,71 @@ public class EvidenceQueryService {
         Skill skill = skillRepository.findById(skillId)
                 .orElseThrow(() -> new ResourceNotFoundException("Unknown skillId: " + skillId));
 
-        RoleSummarySnapshot summary = summaryRepository.findById(role.name()).orElse(null);
-        if (summary == null || summary.getTotalPostings() == 0) {
-            return new EvidenceResponse(
-                    role.name(),
-                    skill.getId(),
-                    skill.getCanonicalName(),
-                    requirementType,
-                    0L,
-                    page,
-                    size,
-                    List.of()
-            );
+        if (coSkillId != null) {
+            if (coSkillId <= 0 || !skillRepository.existsById(coSkillId)) {
+                throw new ResourceNotFoundException("Unknown coSkillId: " + coSkillId);
+            }
         }
 
-        // Anchor the evidence window to the exact snapshot computedAt for 1:1 parity with demand counts.
-        Instant windowEnd = summary.getComputedAt();
-        Instant windowStart = windowEnd.atZone(KST)
-                .minusMonths(aggregationProperties.windowMonths())
-                .toInstant();
-        OffsetDateTime windowStartParam = OffsetDateTime.ofInstant(windowStart, ZoneOffset.UTC);
-        OffsetDateTime windowEndParam = OffsetDateTime.ofInstant(windowEnd, ZoneOffset.UTC);
-        String reqTypeParam = requirementType == RequirementTypeFilter.ALL ? null : requirementType.name();
+        AnalyticsWindowSupport.PeriodBucketRange bucketRange = periodBucket != null
+                ? windowSupport.parsePeriodBucket(periodBucket)
+                : null;
 
-        String reqFilterSql = reqTypeParam != null ? "AND jr.requirement_type = :reqType" : "";
+        Instant snapshotWindowEnd;
+        if (role != null && companyName == null && bucketRange == null) {
+            RoleSummarySnapshot summary = summaryRepository.findById(role.name()).orElse(null);
+            if (summary == null || summary.getTotalPostings() == 0) {
+                return emptyResponse(responseRoleCode, skill, requirementType, page, size);
+            }
+            snapshotWindowEnd = summary.getComputedAt();
+        } else if (role != null) {
+            RoleSummarySnapshot summary = summaryRepository.findById(role.name()).orElse(null);
+            snapshotWindowEnd = summary != null && summary.getComputedAt() != null
+                    ? summary.getComputedAt()
+                    : windowSupport.resolveWindowEnd();
+        } else {
+            snapshotWindowEnd = windowSupport.resolveWindowEnd();
+        }
+
+        Instant windowStart;
+        Instant windowEndExclusive = null;
+        if (bucketRange != null) {
+            windowStart = bucketRange.startInclusive();
+            windowEndExclusive = bucketRange.endExclusive();
+        } else if (companyName != null) {
+            windowStart = windowSupport.windowStart(snapshotWindowEnd, featureGateProperties.companiesWindowMonths());
+        } else {
+            windowStart = windowSupport.windowStart(snapshotWindowEnd, aggregationProperties.windowMonths());
+        }
+
+        OffsetDateTime windowStartParam = OffsetDateTime.ofInstant(windowStart, ZoneOffset.UTC);
+        OffsetDateTime snapshotEndParam = OffsetDateTime.ofInstant(snapshotWindowEnd, ZoneOffset.UTC);
+        OffsetDateTime windowEndExclusiveParam = windowEndExclusive != null
+                ? OffsetDateTime.ofInstant(windowEndExclusive, ZoneOffset.UTC)
+                : null;
+
+        String reqTypeParam = requirementType == RequirementTypeFilter.ALL ? null : requirementType.name();
+        String seniorityParam = effectiveSeniority == SeniorityFilter.ALL ? null : effectiveSeniority.name();
+
+        StringBuilder filterClause = new StringBuilder();
+        if (role != null) {
+            filterClause.append(" AND COALESCE(NULLIF(p.role_category_code, ''), 'OTHER') = :roleCode");
+        }
+        if (windowEndExclusiveParam != null) {
+            filterClause.append(" AND p.aggregation_base_at < :windowEndExclusive");
+        }
+        if (seniorityParam != null) {
+            filterClause.append(" AND p.seniority_level = :seniority");
+        }
+        if (companyName != null) {
+            filterClause.append(" AND p.company_name = :companyName");
+        }
+        if (reqTypeParam != null) {
+            filterClause.append(" AND jr.requirement_type = :reqType");
+        }
+        if (coSkillId != null) {
+            filterClause.append(" AND EXISTS (SELECT 1 FROM job_requirements jr_co WHERE jr_co.posting_id = p.id AND jr_co.skill_id = :coSkillId)");
+        }
 
         String countSql = """
                 SELECT COUNT(DISTINCT p.id)
@@ -110,35 +178,35 @@ public class EvidenceQueryService {
                 JOIN job_requirements jr ON jr.posting_id = p.id
                 WHERE p.job_domain = 'IT'
                   AND p.extraction_status = 'EXTRACTED'
-                  AND COALESCE(NULLIF(p.role_category_code, ''), 'OTHER') = :roleCode
                   AND p.aggregation_base_at >= :windowStart
-                  AND p.aggregation_base_at <= :windowEnd
+                  AND p.aggregation_base_at <= :snapshotEnd
                   AND jr.skill_id = :skillId
                   %s
-                """.formatted(reqFilterSql);
+                """.formatted(filterClause);
 
-        JdbcClient.StatementSpec countSpec = jdbcClient.sql(countSql)
-                .param("roleCode", role.name())
-                .param("windowStart", windowStartParam, Types.TIMESTAMP_WITH_TIMEZONE)
-                .param("windowEnd", windowEndParam, Types.TIMESTAMP_WITH_TIMEZONE)
-                .param("skillId", skillId);
-        if (reqTypeParam != null) {
-            countSpec = countSpec.param("reqType", reqTypeParam);
-        }
+        long totalCount = bindCommonParams(
+                jdbcClient.sql(countSql),
+                role,
+                windowStartParam,
+                snapshotEndParam,
+                windowEndExclusiveParam,
+                skillId,
+                reqTypeParam,
+                seniorityParam,
+                companyName,
+                coSkillId
+        ).query(Long.class).single();
 
-        long totalCount = countSpec.query(Long.class).single();
         if (totalCount == 0L) {
-            return new EvidenceResponse(
-                    role.name(),
-                    skill.getId(),
-                    skill.getCanonicalName(),
-                    requirementType,
-                    0L,
-                    page,
-                    size,
-                    List.of()
-            );
+            return emptyResponse(responseRoleCode, skill, requirementType, page, size);
         }
+
+        String subqueryFilterClause = filterClause.toString()
+                .replace("p.role_category_code", "p2.role_category_code")
+                .replace("p.aggregation_base_at", "p2.aggregation_base_at")
+                .replace("p.seniority_level", "p2.seniority_level")
+                .replace("p.company_name", "p2.company_name")
+                .replace("p.id", "p2.id");
 
         long offset = (long) page * size;
         String postingsSql = """
@@ -150,37 +218,40 @@ public class EvidenceQueryService {
                     JOIN job_requirements jr ON jr.posting_id = p2.id
                     WHERE p2.job_domain = 'IT'
                       AND p2.extraction_status = 'EXTRACTED'
-                      AND COALESCE(NULLIF(p2.role_category_code, ''), 'OTHER') = :roleCode
                       AND p2.aggregation_base_at >= :windowStart
-                      AND p2.aggregation_base_at <= :windowEnd
+                      AND p2.aggregation_base_at <= :snapshotEnd
                       AND jr.skill_id = :skillId
                       %s
                 )
                 ORDER BY p.aggregation_base_at DESC, p.id DESC
                 LIMIT :limit OFFSET :offset
-                """.formatted(reqFilterSql);
+                """.formatted(subqueryFilterClause);
 
-        JdbcClient.StatementSpec postingsSpec = jdbcClient.sql(postingsSql)
-                .param("roleCode", role.name())
-                .param("windowStart", windowStartParam, Types.TIMESTAMP_WITH_TIMEZONE)
-                .param("windowEnd", windowEndParam, Types.TIMESTAMP_WITH_TIMEZONE)
-                .param("skillId", skillId)
+        List<PostingRow> postings = bindCommonParams(
+                jdbcClient.sql(postingsSql),
+                role,
+                windowStartParam,
+                snapshotEndParam,
+                windowEndExclusiveParam,
+                skillId,
+                reqTypeParam,
+                seniorityParam,
+                companyName,
+                coSkillId
+        )
                 .param("limit", size)
-                .param("offset", offset);
-        if (reqTypeParam != null) {
-            postingsSpec = postingsSpec.param("reqType", reqTypeParam);
-        }
-
-        List<PostingRow> postings = postingsSpec.query((rs, rowNum) -> new PostingRow(
-                rs.getLong("id"),
-                rs.getString("company_name"),
-                rs.getString("original_title"),
-                PostingStatus.valueOf(rs.getString("status"))
-        )).list();
+                .param("offset", offset)
+                .query((rs, rowNum) -> new PostingRow(
+                        rs.getLong("id"),
+                        rs.getString("company_name"),
+                        rs.getString("original_title"),
+                        PostingStatus.valueOf(rs.getString("status"))
+                ))
+                .list();
 
         if (postings.isEmpty()) {
             return new EvidenceResponse(
-                    role.name(),
+                    responseRoleCode,
                     skill.getId(),
                     skill.getCanonicalName(),
                     requirementType,
@@ -212,7 +283,7 @@ public class EvidenceQueryService {
         }
 
         return new EvidenceResponse(
-                role.name(),
+                responseRoleCode,
                 skill.getId(),
                 skill.getCanonicalName(),
                 requirementType,
@@ -221,6 +292,69 @@ public class EvidenceQueryService {
                 size,
                 items
         );
+    }
+
+    private JdbcClient.StatementSpec bindCommonParams(
+            JdbcClient.StatementSpec spec,
+            RoleCategoryCode role,
+            OffsetDateTime windowStartParam,
+            OffsetDateTime snapshotEndParam,
+            OffsetDateTime windowEndExclusiveParam,
+            long skillId,
+            String reqTypeParam,
+            String seniorityParam,
+            String companyName,
+            Long coSkillId
+    ) {
+        spec = spec
+                .param("windowStart", windowStartParam, Types.TIMESTAMP_WITH_TIMEZONE)
+                .param("snapshotEnd", snapshotEndParam, Types.TIMESTAMP_WITH_TIMEZONE)
+                .param("skillId", skillId);
+        if (role != null) {
+            spec = spec.param("roleCode", role.name());
+        }
+        if (windowEndExclusiveParam != null) {
+            spec = spec.param("windowEndExclusive", windowEndExclusiveParam, Types.TIMESTAMP_WITH_TIMEZONE);
+        }
+        if (seniorityParam != null) {
+            spec = spec.param("seniority", seniorityParam);
+        }
+        if (companyName != null) {
+            spec = spec.param("companyName", companyName);
+        }
+        if (reqTypeParam != null) {
+            spec = spec.param("reqType", reqTypeParam);
+        }
+        if (coSkillId != null) {
+            spec = spec.param("coSkillId", coSkillId);
+        }
+        return spec;
+    }
+
+    private static EvidenceResponse emptyResponse(
+            String roleCode,
+            Skill skill,
+            RequirementTypeFilter requirementType,
+            int page,
+            int size
+    ) {
+        return new EvidenceResponse(
+                roleCode,
+                skill.getId(),
+                skill.getCanonicalName(),
+                requirementType,
+                0L,
+                page,
+                size,
+                List.of()
+        );
+    }
+
+    private static String normalizeOptional(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        return raw.trim();
     }
 
     private Map<Long, RequirementAccumulator> loadRequirements(

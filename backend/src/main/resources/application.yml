@@ -103,3 +103,11 @@ roleatlas:
     source-scope-label: ${ROLEATLAS_API_SOURCE_SCOPE_LABEL:공개 ATS 테크 기업 표본}
     default-page-size: 20
     max-page-size: 50
+  features:
+    trends-min-months: ${ROLEATLAS_FEATURES_TRENDS_MIN_MONTHS:2}
+    trends-min-postings: ${ROLEATLAS_FEATURES_TRENDS_MIN_POSTINGS:20}
+    companies-min-postings: ${ROLEATLAS_FEATURES_COMPANIES_MIN_POSTINGS:3}
+    companies-window-months: ${ROLEATLAS_FEATURES_COMPANIES_WINDOW_MONTHS:12}
+    experience-gap-min-per-group: ${ROLEATLAS_FEATURES_EXPERIENCE_GAP_MIN_PER_GROUP:3}
+    low-sample-threshold: ${ROLEATLAS_FEATURES_LOW_SAMPLE_THRESHOLD:5}
+    association-min-base-postings: ${ROLEATLAS_FEATURES_ASSOCIATION_MIN_BASE_POSTINGS:3}

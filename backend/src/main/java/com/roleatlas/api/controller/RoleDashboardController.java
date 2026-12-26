@@ -5,6 +5,7 @@ import com.roleatlas.api.dto.EvidenceResponse;
 import com.roleatlas.api.dto.RequirementTypeFilter;
 import com.roleatlas.api.dto.RoleDemandResponse;
 import com.roleatlas.api.dto.RolesResponse;
+import com.roleatlas.api.dto.SeniorityFilter;
 import com.roleatlas.api.service.EvidenceQueryService;
 import com.roleatlas.api.service.RoleDashboardQueryService;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -39,10 +40,12 @@ public class RoleDashboardController {
     @GetMapping("/roles/{roleCode}/demand")
     public RoleDemandResponse getRoleDemand(
             @PathVariable("roleCode") String roleCode,
-            @RequestParam(name = "requirementType", required = false) String requirementType
+            @RequestParam(name = "requirementType", required = false) String requirementType,
+            @RequestParam(name = "seniority", required = false) String seniority
     ) {
         RequirementTypeFilter filter = RequirementTypeFilter.fromParam(requirementType);
-        return dashboardQueryService.getRoleDemand(roleCode, filter);
+        SeniorityFilter seniorityFilter = SeniorityFilter.fromParam(seniority);
+        return dashboardQueryService.getRoleDemand(roleCode, filter, seniorityFilter);
     }
 
     @GetMapping("/roles/{roleCode}/items/{skillId}/evidence")
@@ -50,11 +53,26 @@ public class RoleDashboardController {
             @PathVariable("roleCode") String roleCode,
             @PathVariable("skillId") long skillId,
             @RequestParam(name = "requirementType", required = false) String requirementType,
+            @RequestParam(name = "seniority", required = false) String seniority,
+            @RequestParam(name = "coSkillId", required = false) Long coSkillId,
+            @RequestParam(name = "companyName", required = false) String companyName,
+            @RequestParam(name = "periodBucket", required = false) String periodBucket,
             @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "size", required = false) Integer size
     ) {
         RequirementTypeFilter filter = RequirementTypeFilter.fromParam(requirementType);
+        SeniorityFilter seniorityFilter = SeniorityFilter.fromParam(seniority);
         int effectiveSize = size != null ? size : apiProperties.defaultPageSize();
-        return evidenceQueryService.getEvidence(roleCode, skillId, filter, page, effectiveSize);
+        return evidenceQueryService.getEvidence(
+                roleCode,
+                skillId,
+                filter,
+                seniorityFilter,
+                coSkillId,
+                companyName,
+                periodBucket,
+                page,
+                effectiveSize
+        );
     }
 }
