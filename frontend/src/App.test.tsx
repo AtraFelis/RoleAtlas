@@ -16,6 +16,25 @@ import {
   STATUS_MIXED_EVIDENCE_3,
 } from './test/fixtures';
 
+const DEFAULT_FEATURES_RESPONSE = {
+  computedAt: '2026-12-23T06:00:00Z',
+  features: {
+    trends: { enabled: false, currentCount: 1, requiredCount: 2, reasonCode: 'INSUFFICIENT_MONTHS' },
+    companies: { enabled: false, currentCount: 0, requiredCount: 1, reasonCode: 'INSUFFICIENT_COMPANIES' },
+    experienceGap: { enabled: false, currentCount: 0, requiredCount: 1, reasonCode: 'INSUFFICIENT_SENIORITY_SAMPLE' },
+    roleComparison: { enabled: true, currentCount: 40, requiredCount: 1, reasonCode: 'READY' },
+    personalGap: { enabled: true, currentCount: 40, requiredCount: 1, reasonCode: 'READY' },
+  },
+};
+
+const DEFAULT_CATALOG_RESPONSE = {
+  skills: [
+    { skillId: 101, canonicalName: 'Java', itemType: 'TECH_STACK', aliases: ['java', 'jdk', 'java 17'] },
+    { skillId: 102, canonicalName: 'PostgreSQL', itemType: 'TECH_STACK', aliases: ['postgres', 'postgresql', 'pg'] },
+    { skillId: 201, canonicalName: '대규모 트래픽 처리', itemType: 'COMPETENCY', aliases: ['트래픽', '대용량'] },
+  ],
+};
+
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -27,6 +46,12 @@ function installDefaultFetchMock() {
   return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
     const url = typeof input === 'string' ? input : input.toString();
 
+    if (url === '/api/v1/features') {
+      return jsonResponse(DEFAULT_FEATURES_RESPONSE);
+    }
+    if (url === '/api/v1/skills/catalog') {
+      return jsonResponse(DEFAULT_CATALOG_RESPONSE);
+    }
     if (url === '/api/v1/roles') {
       return jsonResponse(MOCK_ROLES_RESPONSE);
     }
@@ -115,7 +140,8 @@ describe('RoleAtlas MVP Dashboard', () => {
     const first = renderApp(['/']);
 
     await screen.findByRole('heading', { level: 1, name: /백엔드/ });
-    await user.click(screen.getByRole('button', { name: /프런트엔드/ }));
+    const roleNav = screen.getByRole('navigation', { name: 'IT 직무 선택' });
+    await user.click(within(roleNav).getByRole('button', { name: /프런트엔드/ }));
 
     expect(
       await screen.findByRole('heading', { level: 1, name: /프런트엔드/ }),
@@ -153,13 +179,19 @@ describe('RoleAtlas MVP Dashboard', () => {
     expect(within(kpiSection).getByText('25%')).toBeInTheDocument();
     expect(screen.getAllByText(/마지막 수집 완료:/).length).toBeGreaterThanOrEqual(1);
 
-    await user.click(screen.getByRole('button', { name: '필수' }));
+    const reqGroup = screen.getByRole('group', { name: '요구 구분 필터' });
+    await user.click(within(reqGroup).getByRole('button', { name: '필수' }));
     expect(
       await screen.findByRole('button', { name: /Java 12건 30%/ }),
     ).toBeInTheDocument();
     expect(screen.getByText(/표본 출처: 공개 ATS 테크 기업 표본/)).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: '우대' }));
+    await user.click(
+      within(screen.getByRole('group', { name: '요구 구분 필터' })).getByRole(
+        'button',
+        { name: '우대' },
+      ),
+    );
     expect(
       await screen.findByRole('button', { name: /PostgreSQL 4건 10%/ }),
     ).toBeInTheDocument();
@@ -169,15 +201,19 @@ describe('RoleAtlas MVP Dashboard', () => {
     ).toBeInTheDocument();
   });
 
-  it('사례 4: Java 필수(12건) 선택 시 근거 패널에 12건과 구조화 근거·다중 원문 링크가 1:1 표시된다', async () => {
+  it('사례 4: Java 필수(12건) 차트 클릭 → 상세 표 행 펼침 → 근거 공고 보기 클릭 시 12건이 1:1 표시된다', async () => {
     installDefaultFetchMock();
     const user = userEvent.setup();
     renderApp(['/']);
 
     await screen.findByRole('heading', { level: 1, name: /백엔드/ });
-    await user.click(screen.getByRole('button', { name: '필수' }));
+    const reqGroup = screen.getByRole('group', { name: '요구 구분 필터' });
+    await user.click(within(reqGroup).getByRole('button', { name: '필수' }));
     await user.click(
       await screen.findByRole('button', { name: /Java 12건 30%/ }),
+    );
+    await user.click(
+      await screen.findByRole('button', { name: '근거 공고 12건 보기' }),
     );
 
     const dialog = await screen.findByRole('dialog');
@@ -205,6 +241,9 @@ describe('RoleAtlas MVP Dashboard', () => {
 
     await screen.findByRole('heading', { level: 1, name: /백엔드/ });
     await user.click(screen.getByRole('button', { name: /PostgreSQL 10건 25%/ }));
+    await user.click(
+      await screen.findByRole('button', { name: '근거 공고 10건 보기' }),
+    );
 
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getAllByRole('listitem')).toHaveLength(3);
@@ -224,7 +263,8 @@ describe('RoleAtlas MVP Dashboard', () => {
     renderApp(['/']);
 
     await screen.findByRole('heading', { level: 1, name: /백엔드/ });
-    await user.click(screen.getByRole('button', { name: /QA·테스트/ }));
+    const roleNav = screen.getByRole('navigation', { name: 'IT 직무 선택' });
+    await user.click(within(roleNav).getByRole('button', { name: /QA·테스트/ }));
 
     expect(
       await screen.findByRole('heading', { level: 1, name: /QA·테스트/ }),
@@ -259,6 +299,12 @@ describe('RoleAtlas MVP Dashboard', () => {
       .spyOn(globalThis, 'fetch')
       .mockImplementation(async (input) => {
         const url = typeof input === 'string' ? input : input.toString();
+        if (url === '/api/v1/features') {
+          return jsonResponse(DEFAULT_FEATURES_RESPONSE);
+        }
+        if (url === '/api/v1/skills/catalog') {
+          return jsonResponse(DEFAULT_CATALOG_RESPONSE);
+        }
         if (url === '/api/v1/roles') {
           if (rolesFailRemaining > 0) {
             rolesFailRemaining -= 1;
@@ -299,6 +345,12 @@ describe('RoleAtlas MVP Dashboard', () => {
 
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/api/v1/features') {
+        return jsonResponse(DEFAULT_FEATURES_RESPONSE);
+      }
+      if (url === '/api/v1/skills/catalog') {
+        return jsonResponse(DEFAULT_CATALOG_RESPONSE);
+      }
       if (url === '/api/v1/roles') {
         return jsonResponse(MOCK_ROLES_RESPONSE);
       }
@@ -330,12 +382,18 @@ describe('RoleAtlas MVP Dashboard', () => {
 
     await screen.findByRole('heading', { level: 1, name: /백엔드/ });
     await user.click(screen.getByRole('button', { name: /Java 16건 40%/ }));
+    await user.click(
+      await screen.findByRole('button', { name: '근거 공고 16건 보기' }),
+    );
 
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('테크기업 1')).toBeInTheDocument();
 
     await user.click(within(dialog).getByRole('button', { name: '근거 패널 닫기' }));
     await user.click(screen.getByRole('button', { name: /PostgreSQL 10건 25%/ }));
+    await user.click(
+      await screen.findByRole('button', { name: '근거 공고 10건 보기' }),
+    );
 
     const nextDialog = await screen.findByRole('dialog');
     expect(

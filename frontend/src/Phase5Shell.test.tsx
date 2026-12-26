@@ -123,6 +123,18 @@ describe('Phase 5B-2a Shell, Hybrid Gating, UserProfileStore & 8-Theme Tokens', 
     expect(store.getPersonalProfile().ownedSkillIds).toEqual([101]);
   });
 
+  it('UserProfileStore는 setItem만 QuotaExceeded로 실패하고 getItem이 null을 반환해도 메모리 폴백을 유지한다', () => {
+    const store = new LocalStorageUserProfileStore();
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('QuotaExceeded');
+    });
+    vi.spyOn(Storage.prototype, 'getItem').mockReturnValue(null);
+
+    store.setSelectedRoleCode('DATA_ENGINEER');
+    expect(store.getSelectedRoleCode()).toBe('DATA_ENGINEER');
+    expect(store.recordRecentRoleCode('DATA_ENGINEER')).toEqual(['DATA_ENGINEER']);
+  });
+
   it('8개 테마 모두 Phase 5 신규 시맨틱 토큰이 빠짐없이 정의되고 app.css에 하드코딩 색상이 없다', () => {
     const tokensCss = readFileSync(
       resolve(process.cwd(), 'src/styles/tokens.css'),
