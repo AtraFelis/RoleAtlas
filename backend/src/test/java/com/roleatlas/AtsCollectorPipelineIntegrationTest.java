@@ -790,6 +790,108 @@ class AtsCollectorPipelineIntegrationTest extends PostgresIntegrationTestBase {
         assertThat(roleItemDemandSnapshotRepository.findAllByIdRoleCode("BACKEND")).isEmpty();
     }
 
+    @Test
+    void excludesAshbyUnlistedPostingsWhileKeepingListedAndUnspecified() {
+        Instant now = Instant.now();
+        atsCompanySourceRepository.save(
+                new AtsCompanySource(AtsType.ASHBY, "listed-ab", "Listed Test Co", CompanyType.PRIVATE_PUBLIC_ATS, false, true, now)
+        );
+
+        ROUTES.put("/posting-api/job-board/listed-ab", MockResponse.ok("""
+                {
+                  "jobs": [
+                    {
+                      "id": "ab-unlisted",
+                      "title": "Private Link Backend Engineer",
+                      "location": "Seoul, South Korea",
+                      "department": "Engineering",
+                      "jobUrl": "https://jobs.ashbyhq.com/listed-ab/ab-unlisted",
+                      "descriptionPlain": "주요 업무: 비공개 링크 전용 백엔드 API 서버 개발 및 운영을 담당합니다.",
+                      "publishedAt": "2026-12-12T00:00:00Z",
+                      "isListed": false
+                    },
+                    {
+                      "id": "ab-listed",
+                      "title": "Public Backend Engineer",
+                      "location": "Seoul, South Korea",
+                      "department": "Engineering",
+                      "jobUrl": "https://jobs.ashbyhq.com/listed-ab/ab-listed",
+                      "descriptionPlain": "주요 업무: Java 및 Spring Boot 기반 공개 채용 백엔드 서버 개발을 담당합니다.",
+                      "publishedAt": "2026-12-12T00:00:00Z",
+                      "isListed": true
+                    },
+                    {
+                      "id": "ab-unspecified",
+                      "title": "Platform Engineer",
+                      "location": "Seoul, South Korea",
+                      "department": "Infrastructure",
+                      "jobUrl": "https://jobs.ashbyhq.com/listed-ab/ab-unspecified",
+                      "descriptionPlain": "주요 업무: Kubernetes 및 Terraform 기반 클라우드 인프라 자동화를 담당합니다.",
+                      "publishedAt": "2026-12-12T00:00:00Z"
+                    }
+                  ]
+                }
+                """));
+
+        CollectionRunResult firstRun = atsCollectorService.collectAllEnabledBoards();
+
+        assertThat(firstRun.totalBoardsProcessed()).isEqualTo(1);
+        assertThat(firstRun.failedBoards()).isZero();
+        assertThat(firstRun.totalRawFetched()).isEqualTo(2);
+        assertThat(firstRun.koreaStored()).isEqualTo(2);
+        assertThat(firstRun.createdCount()).isEqualTo(2);
+
+        List<JobPosting> stored = jobPostingRepository.findAll();
+        assertThat(stored)
+                .extracting(JobPosting::getOriginalTitle)
+                .containsExactlyInAnyOrder("Public Backend Engineer", "Platform Engineer");
+
+        // Second run: isListed=null remains collected, while transitioning to isListed=false closes the previously listed job.
+        ROUTES.put("/posting-api/job-board/listed-ab", MockResponse.ok("""
+                {
+                  "jobs": [
+                    {
+                      "id": "ab-listed",
+                      "title": "Public Backend Engineer",
+                      "location": "Seoul, South Korea",
+                      "department": "Engineering",
+                      "jobUrl": "https://jobs.ashbyhq.com/listed-ab/ab-listed",
+                      "descriptionPlain": "주요 업무: Java 및 Spring Boot 기반 공개 채용 백엔드 서버 개발을 담당합니다.",
+                      "publishedAt": "2026-12-12T00:00:00Z",
+                      "isListed": false
+                    },
+                    {
+                      "id": "ab-unspecified",
+                      "title": "Platform Engineer",
+                      "location": "Seoul, South Korea",
+                      "department": "Infrastructure",
+                      "jobUrl": "https://jobs.ashbyhq.com/listed-ab/ab-unspecified",
+                      "descriptionPlain": "주요 업무: Kubernetes 및 Terraform 기반 클라우드 인프라 자동화를 담당합니다.",
+                      "publishedAt": "2026-12-12T00:00:00Z",
+                      "isListed": null
+                    }
+                  ]
+                }
+                """));
+
+        CollectionRunResult secondRun = atsCollectorService.collectAllEnabledBoards();
+
+        assertThat(secondRun.failedBoards()).isZero();
+        assertThat(secondRun.totalRawFetched()).isEqualTo(1);
+        assertThat(secondRun.koreaStored()).isEqualTo(1);
+        assertThat(secondRun.closedCount()).isEqualTo(1);
+
+        JobPosting unlistedNow = jobPostingRepository.findAll().stream()
+                .filter(p -> p.getOriginalTitle().equals("Public Backend Engineer"))
+                .findFirst().orElseThrow();
+        assertThat(unlistedNow.getStatus()).isEqualTo(PostingStatus.CLOSED);
+
+        JobPosting nullListed = jobPostingRepository.findAll().stream()
+                .filter(p -> p.getOriginalTitle().equals("Platform Engineer"))
+                .findFirst().orElseThrow();
+        assertThat(nullListed.getStatus()).isEqualTo(PostingStatus.OPEN);
+    }
+
     private record MockResponse(int status, String body) {
         static MockResponse ok(String body) {
             return new MockResponse(200, body);
