@@ -118,20 +118,27 @@ public class DemandTrendQueryService {
 
         boolean sufficientData = validBucketCount >= featureGateProperties.trendsMinMonths();
 
-        List<Skill> selectedSkills = !explicitSkills.isEmpty()
-                ? explicitSkills
-                : resolveDefaultTopSkills(role.name(), effectiveReqType, windowStartParam, windowEndParam);
+        List<Skill> selectedSkills;
+        if (!explicitSkills.isEmpty()) {
+            selectedSkills = explicitSkills;
+        } else if (validBucketCount == 0) {
+            List<Long> fallbackIds = resolveFallbackTopSkillsFromSnapshot(role.name(), effectiveReqType);
+            selectedSkills = fallbackIds.isEmpty() ? List.of() : loadSkillsInOrder(fallbackIds);
+        } else {
+            selectedSkills = resolveDefaultTopSkills(role.name(), effectiveReqType, windowStartParam, windowEndParam);
+        }
 
-        Map<Long, Map<String, Integer>> countsBySkillAndBucket = selectedSkills.isEmpty()
-                ? Map.of()
-                : loadSkillCountsByBucket(
-                        role.name(),
-                        effectiveReqType,
-                        bucketExpr,
-                        windowStartParam,
-                        windowEndParam,
-                        selectedSkills.stream().map(Skill::getId).toList()
-                );
+        Map<Long, Map<String, Integer>> countsBySkillAndBucket =
+                (selectedSkills.isEmpty() || validBucketCount == 0)
+                        ? Map.of()
+                        : loadSkillCountsByBucket(
+                                role.name(),
+                                effectiveReqType,
+                                bucketExpr,
+                                windowStartParam,
+                                windowEndParam,
+                                selectedSkills.stream().map(Skill::getId).toList()
+                        );
 
         List<TrendSeriesDto> series = new ArrayList<>(selectedSkills.size());
         for (Skill skill : selectedSkills) {

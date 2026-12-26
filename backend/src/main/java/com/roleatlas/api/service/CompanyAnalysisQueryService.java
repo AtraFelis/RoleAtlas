@@ -12,8 +12,6 @@ import com.roleatlas.api.exception.InvalidRequestException;
 import com.roleatlas.api.exception.ResourceNotFoundException;
 import com.roleatlas.common.RoleCategoryCode;
 import com.roleatlas.common.SkillItemType;
-import com.roleatlas.posting.domain.RoleSummarySnapshot;
-import com.roleatlas.posting.repository.RoleSummarySnapshotRepository;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -46,18 +44,15 @@ public class CompanyAnalysisQueryService {
                     .thenComparing(CompanySkillItemDto::canonicalName, String.CASE_INSENSITIVE_ORDER)
                     .thenComparingLong(CompanySkillItemDto::skillId);
 
-    private final RoleSummarySnapshotRepository summaryRepository;
     private final JdbcClient jdbcClient;
     private final FeatureGateProperties featureGateProperties;
     private final AnalyticsWindowSupport windowSupport;
 
     public CompanyAnalysisQueryService(
-            RoleSummarySnapshotRepository summaryRepository,
             JdbcClient jdbcClient,
             FeatureGateProperties featureGateProperties,
             AnalyticsWindowSupport windowSupport
     ) {
-        this.summaryRepository = summaryRepository;
         this.jdbcClient = jdbcClient;
         this.featureGateProperties = featureGateProperties;
         this.windowSupport = windowSupport;
@@ -164,7 +159,7 @@ public class CompanyAnalysisQueryService {
         }
 
         int windowMonths = featureGateProperties.companiesWindowMonths();
-        Instant windowEnd = resolveWindowEndForRole(role);
+        Instant windowEnd = windowSupport.resolveWindowEnd();
         Instant windowStart = windowSupport.windowStart(windowEnd, windowMonths);
         OffsetDateTime windowStartParam = OffsetDateTime.ofInstant(windowStart, ZoneOffset.UTC);
         OffsetDateTime windowEndParam = OffsetDateTime.ofInstant(windowEnd, ZoneOffset.UTC);
@@ -253,16 +248,6 @@ public class CompanyAnalysisQueryService {
                 techStacks,
                 competencies
         );
-    }
-
-    private Instant resolveWindowEndForRole(RoleCategoryCode role) {
-        if (role != null) {
-            RoleSummarySnapshot summary = summaryRepository.findById(role.name()).orElse(null);
-            if (summary != null && summary.getComputedAt() != null) {
-                return summary.getComputedAt();
-            }
-        }
-        return windowSupport.resolveWindowEnd();
     }
 
     private List<CompanyRoleCountDto> loadAvailableRoles(
