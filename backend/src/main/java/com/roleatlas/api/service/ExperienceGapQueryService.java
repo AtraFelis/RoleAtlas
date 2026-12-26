@@ -269,6 +269,14 @@ public class ExperienceGapQueryService {
                 .map(ExperienceGapItemDto::canonicalName)
                 .toList();
 
+        List<String> entryHigherHighlights = items.stream()
+                .filter(item -> item.gapTag() == GapTag.ENTRY_HIGHER)
+                .sorted(Comparator.comparing(ExperienceGapItemDto::gapPctPoints)
+                        .thenComparing(ExperienceGapItemDto::canonicalName, String.CASE_INSENSITIVE_ORDER))
+                .limit(2)
+                .map(ExperienceGapItemDto::canonicalName)
+                .toList();
+
         String summaryText;
         if (!commonHighlights.isEmpty() && !expHighlights.isEmpty()) {
             summaryText = "공통 핵심 역량은 " + String.join(", ", commonHighlights)
@@ -280,6 +288,9 @@ public class ExperienceGapQueryService {
         } else if (!expHighlights.isEmpty()) {
             summaryText = "경력직에서는 " + String.join(", ", expHighlights)
                     + " 요구 비중이 신입·주니어 대비 +15%p 이상 크게 높아집니다.";
+        } else if (!entryHigherHighlights.isEmpty()) {
+            summaryText = "신입·주니어 공고에서는 " + String.join(", ", entryHigherHighlights)
+                    + " 요구 비중이 경력 대비 15%p 이상 높게 나타납니다.";
         } else {
             summaryText = NO_SIGNIFICANT_GAP_SUMMARY;
         }
