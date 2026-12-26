@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { DashboardPage } from './pages/DashboardPage';
 import { ExperienceGapPage } from './pages/ExperienceGapPage';
 import { GatedPlaceholderPage } from './pages/GatedPlaceholderPage';
+import { PersonalGapPage } from './pages/PersonalGapPage';
 import { RoleComparePage } from './pages/RoleComparePage';
 
 export const AppRoutes: React.FC = () => {
@@ -12,16 +13,7 @@ export const AppRoutes: React.FC = () => {
       <Route path="/roles/:roleCode" element={<DashboardPage />} />
       <Route path="/compare" element={<RoleComparePage />} />
       <Route path="/experience-gap" element={<ExperienceGapPage />} />
-      <Route
-        path="/personal-gap"
-        element={
-          <GatedPlaceholderPage
-            featureKey="personalGap"
-            title="개인 역량 분석"
-            description="보유 기술과 목표 직무 요구사항을 비교해 우선 학습 역량과 타 직군 적합도를 확인합니다."
-          />
-        }
-      />
+      <Route path="/personal-gap" element={<PersonalGapPage />} />
       <Route
         path="/trends"
         element={
