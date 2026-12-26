@@ -1,10 +1,13 @@
 import type {
   ApiErrorResponse,
   EvidenceResponse,
+  FeaturesResponse,
   HealthResponse,
   RequirementTypeFilter,
   RoleDemandResponse,
   RolesResponse,
+  SeniorityFilter,
+  SkillCatalogResponse,
 } from './types';
 
 export class ApiClientError extends Error {
@@ -21,10 +24,19 @@ export class ApiClientError extends Error {
   }
 }
 
-async function requestJson<T>(url: string, signal?: AbortSignal): Promise<T> {
+export async function requestJson<T>(
+  url: string,
+  signal?: AbortSignal,
+  init?: RequestInit,
+): Promise<T> {
   const response = await fetch(url, {
-    method: 'GET',
-    headers: { Accept: 'application/json' },
+    method: init?.method ?? 'GET',
+    headers: {
+      Accept: 'application/json',
+      ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(init?.headers ?? {}),
+    },
+    body: init?.body,
     signal,
   });
 
@@ -48,6 +60,16 @@ async function requestJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   return (await response.json()) as T;
 }
 
+export function fetchFeatures(signal?: AbortSignal): Promise<FeaturesResponse> {
+  return requestJson<FeaturesResponse>('/api/v1/features', signal);
+}
+
+export function fetchSkillCatalog(
+  signal?: AbortSignal,
+): Promise<SkillCatalogResponse> {
+  return requestJson<SkillCatalogResponse>('/api/v1/skills/catalog', signal);
+}
+
 export function fetchRoles(signal?: AbortSignal): Promise<RolesResponse> {
   return requestJson<RolesResponse>('/api/v1/roles', signal);
 }
@@ -55,9 +77,13 @@ export function fetchRoles(signal?: AbortSignal): Promise<RolesResponse> {
 export function fetchRoleDemand(
   roleCode: string,
   requirementType: RequirementTypeFilter,
+  seniority: SeniorityFilter = 'ALL',
   signal?: AbortSignal,
 ): Promise<RoleDemandResponse> {
   const params = new URLSearchParams({ requirementType });
+  if (seniority !== 'ALL') {
+    params.set('seniority', seniority);
+  }
   return requestJson<RoleDemandResponse>(
     `/api/v1/roles/${encodeURIComponent(roleCode)}/demand?${params.toString()}`,
     signal,
@@ -68,12 +94,26 @@ export interface EvidenceQueryParams {
   roleCode: string;
   skillId: number;
   requirementType: RequirementTypeFilter;
+  seniority?: SeniorityFilter;
+  coSkillId?: number | null;
+  companyName?: string | null;
+  periodBucket?: string | null;
   page?: number;
   size?: number;
 }
 
 export function fetchEvidence(
-  { roleCode, skillId, requirementType, page = 0, size = 20 }: EvidenceQueryParams,
+  {
+    roleCode,
+    skillId,
+    requirementType,
+    seniority = 'ALL',
+    coSkillId = null,
+    companyName = null,
+    periodBucket = null,
+    page = 0,
+    size = 20,
+  }: EvidenceQueryParams,
   signal?: AbortSignal,
 ): Promise<EvidenceResponse> {
   const params = new URLSearchParams({
@@ -81,6 +121,18 @@ export function fetchEvidence(
     page: String(page),
     size: String(size),
   });
+  if (seniority !== 'ALL') {
+    params.set('seniority', seniority);
+  }
+  if (coSkillId !== null && coSkillId > 0) {
+    params.set('coSkillId', String(coSkillId));
+  }
+  if (companyName) {
+    params.set('companyName', companyName);
+  }
+  if (periodBucket) {
+    params.set('periodBucket', periodBucket);
+  }
   return requestJson<EvidenceResponse>(
     `/api/v1/roles/${encodeURIComponent(roleCode)}/items/${encodeURIComponent(String(skillId))}/evidence?${params.toString()}`,
     signal,

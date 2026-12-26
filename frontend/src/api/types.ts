@@ -1,6 +1,10 @@
 export type RequirementTypeFilter = 'ALL' | 'REQUIRED' | 'PREFERRED';
 
+export type SeniorityFilter = 'ALL' | 'ENTRY_INTERN' | 'JUNIOR' | 'EXPERIENCED';
+
 export type RequirementType = 'REQUIRED' | 'PREFERRED' | 'UNSPECIFIED';
+
+export type SkillItemType = 'TECH_STACK' | 'COMPETENCY';
 
 export type PostingStatus = 'OPEN' | 'CLOSED' | 'UNAVAILABLE';
 
@@ -11,6 +15,36 @@ export type BatchRunStatus =
   | 'COMPLETED'
   | 'PAUSED_RATE_LIMIT'
   | 'FAILED';
+
+export type FeatureKey =
+  | 'trends'
+  | 'companies'
+  | 'experienceGap'
+  | 'roleComparison'
+  | 'personalGap';
+
+export interface FeatureStatusDto {
+  enabled: boolean;
+  currentCount: number;
+  requiredCount: number;
+  reasonCode: string;
+}
+
+export interface FeaturesResponse {
+  computedAt: string;
+  features: Record<FeatureKey, FeatureStatusDto>;
+}
+
+export interface SkillCatalogItemDto {
+  skillId: number;
+  canonicalName: string;
+  itemType: SkillItemType;
+  aliases: string[];
+}
+
+export interface SkillCatalogResponse {
+  skills: SkillCatalogItemDto[];
+}
 
 export interface RoleSummaryItemDto {
   roleCode: string;
@@ -47,7 +81,10 @@ export interface RoleDemandResponse {
   roleCode: string;
   roleName: string;
   requirementType: RequirementTypeFilter;
+  appliedSeniority?: SeniorityFilter;
   totalPostings: number;
+  excludedUnspecifiedCount?: number;
+  lowSampleWarning?: boolean;
   originalTitles: string[];
   lastCollectedAt: string | null;
   sourceScopeLabel: string;

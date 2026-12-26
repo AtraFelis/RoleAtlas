@@ -254,12 +254,23 @@ describe('RoleAtlas MVP Dashboard', () => {
   });
 
   it('API 오류 시 재시도 버튼으로 복구한다', async () => {
+    let rolesFailRemaining = 2;
     const fetchSpy = vi
       .spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(jsonResponse({ message: '일시 오류' }, 500))
-      .mockResolvedValueOnce(jsonResponse({ message: '일시 오류' }, 500))
-      .mockResolvedValueOnce(jsonResponse(MOCK_ROLES_RESPONSE))
-      .mockResolvedValueOnce(jsonResponse(BACKEND_ALL_DEMAND));
+      .mockImplementation(async (input) => {
+        const url = typeof input === 'string' ? input : input.toString();
+        if (url === '/api/v1/roles') {
+          if (rolesFailRemaining > 0) {
+            rolesFailRemaining -= 1;
+            return jsonResponse({ message: '일시 오류' }, 500);
+          }
+          return jsonResponse(MOCK_ROLES_RESPONSE);
+        }
+        if (url === '/api/v1/roles/BACKEND/demand?requirementType=ALL') {
+          return jsonResponse(BACKEND_ALL_DEMAND);
+        }
+        return jsonResponse({ message: 'not found' }, 404);
+      });
 
     const user = userEvent.setup();
     renderApp(['/']);
