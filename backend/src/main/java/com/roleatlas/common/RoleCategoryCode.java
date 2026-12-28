@@ -2,7 +2,7 @@ package com.roleatlas.common;
 
 public enum RoleCategoryCode {
     BACKEND("백엔드"),
-    FRONTEND("프런트엔드"),
+    FRONTEND("프론트엔드"),
     FULLSTACK("풀스택"),
     MOBILE("모바일"),
     DATA_AI_ML("데이터 · AI/ML"),

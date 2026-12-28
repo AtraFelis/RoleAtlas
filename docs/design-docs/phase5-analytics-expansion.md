@@ -12,7 +12,7 @@
   - 기존 무필터 대시보드 경로(`GET /api/v1/roles`, `GET /api/v1/roles/{roleCode}/demand`, `GET /api/v1/roles/{roleCode}/items/{skillId}/evidence`)의 응답 계약과 하위 호환성을 유지한다.
   - 기존 Flyway 마이그레이션(`V1__init_schema.sql`, `V2__expand_skill_aliases.sql`)은 수정하지 않고 신규 `V3` 인덱스 마이그레이션만 추가한다([REVIEW.md](../../REVIEW.md) `R-02`). 근무 지역 필터는 `INT-019`로 분리 보류되었으므로 `job_postings` 컬럼 추가나 수집기(`collector/`) 변경이 필요 없다.
   - 허용 미확인 출처(공개 ATS 3종)의 원문 문장·본문은 DB에 저장하거나 API로 내려주지 않는다.
-  - **신규 외부 라이브러리 도입 0건**: 백엔드는 기존 Spring Boot 4.2 + PostgreSQL JDBC/JPA, 프런트엔드는 기존 React 19 + TypeScript + Vite 8 + `@tanstack/react-query` + `react-router`에 경량 인라인 SVG 차트(덤벨·다중 추이·비교 막대)를 직접 구현해 번들 크기와 8개 CSS 테마 토큰 호환성을 유지한다.
+  - **신규 외부 라이브러리 도입 0건**: 백엔드는 기존 Spring Boot 4.2 + PostgreSQL JDBC/JPA, 프론트엔드는 기존 React 19 + TypeScript + Vite 8 + `@tanstack/react-query` + `react-router`에 경량 인라인 SVG 차트(덤벨·다중 추이·비교 막대)를 직접 구현해 번들 크기와 8개 CSS 테마 토큰 호환성을 유지한다.
 - **스냅샷 vs 인덱스 최적화 조회 SQL**:
   - 무필터(`seniority=ALL`) 대시보드 조회는 기존 `role_summary_snapshots` / `role_item_demand_snapshots`를 그대로 읽어 초고속 응답한다.
   - 경력 필터(`seniority != ALL`), 연관 분석(`INT-012`), 직무 비교(`INT-013`), 연차 격차(`INT-017`), 개인 역량 갭(`INT-014`), 수요 추이(`INT-011`), 기업 분석(`INT-015`)은 조합 스냅샷 폭발을 피하기 위해 **인덱스 최적화된 읽기 전용 SQL**로 계산한다.
@@ -38,7 +38,7 @@
 6. 사용자가 연관 항목 `Spring Boot · 15건(75%)`을 클릭하면 `GET /api/v1/roles/BACKEND/items/{javaSkillId}/evidence?requirementType=ALL&seniority=ENTRY_INTERN&coSkillId={springBootId}`로 두 기술을 동시에 요구한 15건의 근거 드로어를 1:1로 연다.
 
 ### 사례 2: 무로그인 개인 역량 분석 + 지금 보완할 추천 역량 Top 3 (`INT-014`)
-1. `/personal-gap` 진입 시 프런트엔드 `UserProfileStore`(`LocalStorageUserProfileStore`, 시크릿 모드 오류 시 메모리 폴백)에서 `targetRoleCode`, `ownedSkillIds[]`, `customSkillLabels[]`를 복원한다.
+1. `/personal-gap` 진입 시 프론트엔드 `UserProfileStore`(`LocalStorageUserProfileStore`, 시크릿 모드 오류 시 메모리 폴백)에서 `targetRoleCode`, `ownedSkillIds[]`, `customSkillLabels[]`를 복원한다.
 2. 사용자가 검색 콤보박스에 `k8s`를 입력하면 `GET /api/v1/skills/catalog`의 별칭 매핑으로 즉시 `Kubernetes`(`skillId`)를 찾아 체크한다. 사전에 없는 단어는 `통계 매칭 제외` 안내와 함께 `customSkillLabels[]`에 보관한다.
 3. `POST /api/v1/personal-gap/analyze`(읽기 전용 계산, DB 쓰기 0건)에 `{ targetRoleCode, ownedSkillIds, seniority }`를 보내면 서버가 다음을 한 번에 계산해 반환한다:
    - `matchedTechStacks[]` / `missingTechStacks[]`, `matchedCompetencies[]` / `missingCompetencies[]` (미보유는 필수 비중 우선 → 전체 출현율 순)
@@ -77,7 +77,7 @@
   - 그 외(`preferredPct > requiredPct` 우대 중심) → `3단계 · 심화·우대`
 - 정적 큐레이션 사전: `backend/src/main/resources/skill-learning-guides.yml`(상위 40~50개 핵심 기술·역량의 한 줄 액션 팁). 사전에 없는 항목은 `"{canonicalName}은(는) {roleName} 공고의 {appearancePct}%에서 요구되며 {coSkills}와 함께 자주 등장합니다. 근거 공고의 자격 요건을 확인해 실습 범위를 잡아 보세요."` 규칙 템플릿으로 폴백한다.
 
-## 프런트엔드 구조·상태 소유자·8개 테마 규칙
+## 프론트엔드 구조·상태 소유자·8개 테마 규칙
 
 ### 라우팅 및 내비게이션
 
@@ -124,5 +124,5 @@
 1. **백엔드 최고 경계 심 (기존 유지)**: `MockMvc` + Testcontainers `PostgreSQL 17` (`RoleDashboardApiIntegrationTest` / `PostgresIntegrationTestBase` 패턴)
    - 시간 경계(6개월·12개월·24개월 버킷)는 기존 `RateLimitAndProviderWiringIntegrationTest` 선례대로 `@Primary Clock.fixed` 빈으로 고정한다.
    - 검증 범위: Flyway `V1→V2→V3` 적용, `GET /api/v1/features` 임계치 경계(`2개월`/`20건`/`3건`), `demand`+`evidence` `seniority`/`coSkillId`/`companyName`/`periodBucket` 1:1 정합성, `UNSPECIFIED` 제외 건수, `INT-013` 공통/특화·표본 편차 경고, `INT-017` `%p`·태그·규칙 요약 폴백, `INT-014` Top 3·정적/규칙 팁·가중 교차 매칭, `INT-011` `0건(null)` vs `0%` vs `소표본`, `INT-015` `MULTI_MONTH`/`MULTI_POSTING` 반복 판정.
-2. **프런트엔드 최고 경계 심 (기존 유지)**: `AppRoutes` + `MemoryRouter` + `QueryClientProvider` + `globalThis.fetch` 스텁 (`App.test.tsx` 패턴)
+2. **프론트엔드 최고 경계 심 (기존 유지)**: `AppRoutes` + `MemoryRouter` + `QueryClientProvider` + `globalThis.fetch` 스텁 (`App.test.tsx` 패턴)
    - 검증 범위: URL 우선순위(`URL > localStorage > default`), 무효 쿼리 복구·`replaceState`, 직무 전환 시 `type`·`seniority` 유지 및 `item`·표 초기화, 직군 콤보박스 키보드 탐색·최근 본 직무 칩, 상단 막대 클릭 → 표 행 펼침 → 동시 출현 근거 드로어, `UserProfileStore` 복원 및 시크릿 폴백, 하이브리드 게이팅 메뉴 숨김·직접 진입 카드·`?preview=all` 미리보기, 8개 테마 토큰 일치·하드코딩 색상 0건.

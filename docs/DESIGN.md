@@ -10,7 +10,7 @@ RoleAtlas Phase 4(`frontend/`)는 [Remix SaaS 프로토타입](../design/roleatl
 
 ## 8개 테마 CSS 토큰 유지보수 규칙
 
-테마 원본은 `frontend/src/styles/tokens.css`와 `frontend/src/data/themes.ts`에 있다. 프런트엔드 UI 수정 시 아래 규칙을 반드시 지킨다(상세 개발 체크리스트는 `frontend/AGENTS.md` 참고).
+테마 원본은 `frontend/src/styles/tokens.css`와 `frontend/src/data/themes.ts`에 있다. 프론트엔드 UI 수정 시 아래 규칙을 반드시 지킨다(상세 개발 체크리스트는 `frontend/AGENTS.md` 참고).
 
 1. **하드코딩 색상 금지**: `frontend/src/styles/app.css`, `phase5d.css`, `phase5e.css`, `phase5f.css`와 React 컴포넌트(인라인 SVG 차트 포함)에는 hex/rgb 색상값을 직접 적지 않는다. 모든 배경·텍스트·테두리·막대·차트 시리즈(`--chart-entry`, `--chart-experienced`, `--chart-connector`, `--chart-series-1..5`)·배지(`--badge-repeat-*`, `--badge-warning-*`, `--badge-preview-*`)·드로어 색상은 `tokens.css`의 CSS 변수를 참조한다.
 2. **8개 테마 동시 갱신**: 새 색상·표면·상태 토큰을 추가하거나 이름을 바꿀 때는 `:root`와 아래 **8개 `[data-theme="..."]` 블록 전체**에 같은 토큰을 빠짐없이 정의한다.

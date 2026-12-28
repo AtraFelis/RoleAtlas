@@ -98,7 +98,7 @@ const COMPARE_RESPONSE = {
     },
     {
       roleCode: 'FRONTEND',
-      roleName: '프런트엔드',
+      roleName: '프론트엔드',
       totalPostings: 10,
       excludedUnspecifiedCount: 0,
       lowSampleWarning: false,
