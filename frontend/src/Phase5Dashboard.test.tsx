@@ -172,7 +172,7 @@ describe('Phase 5B — Filtering, URL Sync, Navigation, Keyword Table & Hybrid G
 
     // Switching role preserves seniority=ENTRY_INTERN (FRONTEND has 0 ENTRY_INTERN postings)
     const roleNav = screen.getByRole('navigation', { name: 'IT 직무 선택' });
-    await user.click(within(roleNav).getByRole('button', { name: /프런트엔드/ }));
+    await user.click(within(roleNav).getByRole('button', { name: /프론트엔드/ }));
 
     expect(await screen.findByText('경력 미명시 4건 제외')).toBeInTheDocument();
     expect(screen.getAllByText('아직 집계된 공고가 없습니다').length).toBeGreaterThanOrEqual(1);
@@ -210,12 +210,12 @@ describe('Phase 5B — Filtering, URL Sync, Navigation, Keyword Table & Hybrid G
     await user.keyboard('{Enter}');
 
     expect(
-      await screen.findByRole('heading', { level: 1, name: /프런트엔드/ }),
+      await screen.findByRole('heading', { level: 1, name: /프론트엔드/ }),
     ).toBeInTheDocument();
 
     // Recent roles strip appears after visiting 2 roles
     const recentContainer = screen.getByLabelText('최근 본 직무');
-    expect(within(recentContainer).getByRole('button', { name: '프런트엔드' })).toBeInTheDocument();
+    expect(within(recentContainer).getByRole('button', { name: '프론트엔드' })).toBeInTheDocument();
     expect(within(recentContainer).getByRole('button', { name: '백엔드' })).toBeInTheDocument();
 
     // Switch back to BACKEND and test keyword table alias search ('pg' -> PostgreSQL)

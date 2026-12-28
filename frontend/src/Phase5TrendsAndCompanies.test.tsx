@@ -160,7 +160,7 @@ const COMPANIES_LIST_RESPONSE = {
       totalPostings: 2,
       roleCounts: [
         { roleCode: 'BACKEND', roleName: '백엔드', postingCount: 1 },
-        { roleCode: 'FRONTEND', roleName: '프런트엔드', postingCount: 1 },
+        { roleCode: 'FRONTEND', roleName: '프론트엔드', postingCount: 1 },
       ],
       firstSeenMonth: '2026-12',
       lastSeenMonth: '2026-12',
@@ -228,7 +228,7 @@ const COMPANY_B_ANALYSIS = {
   lowSampleWarning: true,
   availableRoles: [
     { roleCode: 'BACKEND', roleName: '백엔드', postingCount: 1 },
-    { roleCode: 'FRONTEND', roleName: '프런트엔드', postingCount: 1 },
+    { roleCode: 'FRONTEND', roleName: '프론트엔드', postingCount: 1 },
   ],
   techStacks: [
     {

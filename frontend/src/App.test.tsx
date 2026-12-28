@@ -130,7 +130,7 @@ describe('RoleAtlas MVP Dashboard', () => {
     ).toBeInTheDocument();
 
     const roleNav = screen.getByRole('navigation', { name: 'IT 직무 선택' });
-    expect(within(roleNav).getByRole('button', { name: /프런트엔드/ })).toBeInTheDocument();
+    expect(within(roleNav).getByRole('button', { name: /프론트엔드/ })).toBeInTheDocument();
     expect(within(roleNav).getByRole('button', { name: /기타·미분류/ })).toBeInTheDocument();
   });
 
@@ -141,10 +141,10 @@ describe('RoleAtlas MVP Dashboard', () => {
 
     await screen.findByRole('heading', { level: 1, name: /백엔드/ });
     const roleNav = screen.getByRole('navigation', { name: 'IT 직무 선택' });
-    await user.click(within(roleNav).getByRole('button', { name: /프런트엔드/ }));
+    await user.click(within(roleNav).getByRole('button', { name: /프론트엔드/ }));
 
     expect(
-      await screen.findByRole('heading', { level: 1, name: /프런트엔드/ }),
+      await screen.findByRole('heading', { level: 1, name: /프론트엔드/ }),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /React 18건 75%/ })).toBeInTheDocument();
     expect(window.localStorage.getItem(SELECTED_ROLE_STORAGE_KEY)).toBe('FRONTEND');
@@ -153,7 +153,7 @@ describe('RoleAtlas MVP Dashboard', () => {
 
     const second = renderApp(['/']);
     expect(
-      await screen.findByRole('heading', { level: 1, name: /프런트엔드/ }),
+      await screen.findByRole('heading', { level: 1, name: /프론트엔드/ }),
     ).toBeInTheDocument();
 
     second.unmount();

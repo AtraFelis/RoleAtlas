@@ -490,7 +490,7 @@ describe('Phase 5E — 무로그인 개인 역량 분석 (INT-014)', () => {
 
     // Clicking another role switches targetRoleCode
     await user.click(
-      within(crossSection).getByRole('button', { name: /프런트엔드/ }),
+      within(crossSection).getByRole('button', { name: /프론트엔드/ }),
     );
     await waitFor(() => {
       expect(

@@ -14,7 +14,7 @@ RoleAtlas/
 ├── backend/                    # Java 21 · Spring Boot 4.2 · Flyway · ATS 수집 · LLM 추출 · 집계 · 조회 API
 │   └── AGENTS.md               # 백엔드 모듈 지침·아키텍처·품질 규칙
 ├── frontend/                   # React 19 · TypeScript · Vite 8 · 8개 테마 SPA · Nginx 프록시
-│   ├── AGENTS.md               # 프런트엔드 모듈 지침·8개 테마 토큰 유지보수 규칙
+│   ├── AGENTS.md               # 프론트엔드 모듈 지침·8개 테마 토큰 유지보수 규칙
 │   ├── Dockerfile              # Node 24 빌드 → Nginx 1.27 서빙
 │   └── nginx.conf              # SPA 폴백 · /api/ 프록시 · 보안 헤더
 ├── docker-compose.yml
@@ -41,7 +41,7 @@ RoleAtlas/
 ├── .github/
 │   ├── pr-review-lite/review.py # 위험 점수·Gemini 동기 리뷰·자동 머지 게이트
 │   └── workflows/
-│       ├── harness.yml         # 문서·하네스·Gradle·프런트엔드 CI
+│       ├── harness.yml         # 문서·하네스·Gradle·프론트엔드 CI
 │       └── pr-review-lite.yml  # workflow_run 기반 Gemini 리뷰·자동 머지 워크플로
 └── design/                     # 비교용 HTML 시안 및 Remix SaaS 프로토타입
 ```

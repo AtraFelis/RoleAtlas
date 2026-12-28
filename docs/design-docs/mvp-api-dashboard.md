@@ -4,7 +4,7 @@
 관련 결정: [ADR 0001 공고 출처](../decisions/0001-job-posting-sources.md), [ADR 0002 기술 스택](../decisions/0002-free-tier-tech-stack.md), [ADR 0003 언어·프레임워크](../decisions/0003-language-and-framework.md)  
 연계 설계: [MVP 공고 수집·정제·집계 파이프라인 설계](mvp-data-pipeline.md) · 화면 기준: [디자인 가이드](../DESIGN.md) · 보안 기준: [보안 가이드](../SECURITY.md)
 
-이 문서는 사전 집계된 PostgreSQL 스냅샷과 구조화 근거를 **Java 21 + Spring Boot 조회 REST API**로 제공하고, **React + TypeScript + Vite (SPA)** 프런트엔드가 무로그인 대시보드·근거 패널로 표시하는 읽기 경로(Read Path)와 Docker Compose 실행 경계를 설계한다. 조회 시점에는 외부 ATS나 LLM을 호출하지 않는다.
+이 문서는 사전 집계된 PostgreSQL 스냅샷과 구조화 근거를 **Java 21 + Spring Boot 조회 REST API**로 제공하고, **React + TypeScript + Vite (SPA)** 프론트엔드가 무로그인 대시보드·근거 패널로 표시하는 읽기 경로(Read Path)와 Docker Compose 실행 경계를 설계한다. 조회 시점에는 외부 ATS나 LLM을 호출하지 않는다.
 
 ## 동작 흐름
 
@@ -46,7 +46,7 @@
 - `REQUIRED` 또는 `PREFERRED` 보기의 근거 조회는 정확히 해당 `requirement_type` 행을 가진 고유 `posting_id`만 반환하며 `UNSPECIFIED` 공고는 제외한다.
 - 대시보드 집계 스냅샷과 근거 쿼리는 동일한 **최근 6개월 기준 경계(`role_summary_snapshots.computed_at`을 `windowEnd`로, `computed_at - 6개월(KST)`를 `windowStart`로 고정하고 `TIMESTAMPTZ` · `OffsetDateTime` 바인딩으로 `aggregation_base_at >= windowStart` 및 `<= windowEnd`, `extraction_status = 'EXTRACTED'` 적용)** 를 사용해 수치와 근거 건수가 어긋나지 않게 한다.
 
-### 프런트엔드 상태 소유자 및 화면 원칙
+### 프론트엔드 상태 소유자 및 화면 원칙
 
 | 상태 | 소유 위치 | 동작 규칙 |
 | --- | --- | --- |
@@ -85,14 +85,14 @@
 - **확정·구현된 기본값 (Phase 3·4 반영)**:
   1. **대표 직무 선정 기준 (`defaultRoleCode`)**: 비-`OTHER` 직무 중 집계 공고가 가장 많은 직무(모두 0건이고 `OTHER > 0`이면 `OTHER`, 전체 0건이면 `BACKEND`).
   2. **순위 동률 정렬 및 페이지 크기**: `postingCount DESC, requiredCount DESC, canonicalName ASC`(+ `skillId` 안정 정렬) 및 근거 목록 페이지당 20건(최대 50건).
-  3. **프런트엔드 도입 라이브러리 및 테마**: `@tanstack/react-query` v5, `react-router` v7, `vitest` + `@testing-library/react` + `@testing-library/jest-dom` + `@testing-library/user-event` + `jsdom` 사용자 승인 완료. 화면은 Remix SaaS 프로토타입의 **8개 고대비 테마(WCAG 2.2 AA)** 를 유지하되 API 없는 프로토타입 요소(경력 필터, 비교 차트, 개인 체크리스트, CSV)는 제거했다([디자인 가이드](../DESIGN.md), `frontend/AGENTS.md`).
-  4. **프런트엔드 CI 검사**: `.github/workflows/harness.yml`의 `Frontend verification` 잡에서 `npm run typecheck && npm test && npm run build`를 실행한다.
+  3. **프론트엔드 도입 라이브러리 및 테마**: `@tanstack/react-query` v5, `react-router` v7, `vitest` + `@testing-library/react` + `@testing-library/jest-dom` + `@testing-library/user-event` + `jsdom` 사용자 승인 완료. 화면은 Remix SaaS 프로토타입의 **8개 고대비 테마(WCAG 2.2 AA)** 를 유지하되 API 없는 프로토타입 요소(경력 필터, 비교 차트, 개인 체크리스트, CSV)는 제거했다([디자인 가이드](../DESIGN.md), `frontend/AGENTS.md`).
+  4. **프론트엔드 CI 검사**: `.github/workflows/harness.yml`의 `Frontend verification` 잡에서 `npm run typecheck && npm test && npm run build`를 실행한다.
 - **남은 미결 사항**:
   1. **인용 허용 출처 추가 시 근거 문구 길이 제한**: 추후 `INT-009`에서 알리오 등 허용 출처가 들어올 때 최대 길이(예: 200자)를 확정한다.
 
 ## 검증
 
-구현 단계에서 API 통합 테스트(Spring MockMvc + Testcontainers PostgreSQL)와 프런트엔드 단위·E2E 검증으로 아래 명세 사례를 확인한다.
+구현 단계에서 API 통합 테스트(Spring MockMvc + Testcontainers PostgreSQL)와 프론트엔드 단위·E2E 검증으로 아래 명세 사례를 확인한다.
 
 | 검증 대상 (명세 사례) | 재현 시나리오 | 관찰할 결과 |
 | --- | --- | --- |

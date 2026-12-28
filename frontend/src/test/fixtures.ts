@@ -11,7 +11,7 @@ export const MOCK_ROLES_RESPONSE: RolesResponse = {
   lastCollectedAt: '2026-12-23T06:00:00Z',
   roles: [
     { roleCode: 'BACKEND', roleName: '백엔드', totalPostings: 40 },
-    { roleCode: 'FRONTEND', roleName: '프런트엔드', totalPostings: 24 },
+    { roleCode: 'FRONTEND', roleName: '프론트엔드', totalPostings: 24 },
     { roleCode: 'FULLSTACK', roleName: '풀스택', totalPostings: 12 },
     { roleCode: 'MOBILE', roleName: '모바일', totalPostings: 8 },
     { roleCode: 'DATA_AI_ML', roleName: '데이터·AI/ML', totalPostings: 18 },
@@ -111,10 +111,10 @@ export const BACKEND_PREFERRED_DEMAND: RoleDemandResponse = {
 
 export const FRONTEND_ALL_DEMAND: RoleDemandResponse = {
   roleCode: 'FRONTEND',
-  roleName: '프런트엔드',
+  roleName: '프론트엔드',
   requirementType: 'ALL',
   totalPostings: 24,
-  originalTitles: ['Frontend Engineer', '웹 프런트엔드 개발자'],
+  originalTitles: ['Frontend Engineer', '웹 프론트엔드 개발자'],
   lastCollectedAt: '2026-12-23T06:00:00Z',
   sourceScopeLabel: '공개 ATS 테크 기업 표본',
   sampleComposition: {
